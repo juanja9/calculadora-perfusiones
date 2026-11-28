@@ -269,7 +269,7 @@ const DRUGS = [
                d>1 ? ['warn','Por encima de 1 mg/kg/h, el máximo del rango del protocolo.'] :
                d<0.25 ? ['warn','Por debajo del rango del protocolo (0,25–1 mg/kg/h).'] :
                ['ok','Dentro del rango del protocolo (0,25–1 mg/kg/h).'],
-   notes:['Perfusión de 0,25–1 mg/kg/h durante 24–72 h, tras bolo de 1–2 mg/kg.','No superar 7 mg/kg acumulados en todo el tratamiento.','Contraindicado en déficit de G6PD y con serotoninérgicos (ISRS, IRSNA, IMAO). Interfiere con la pulsioximetría.']},
+   notes:['Perfusión de 0,25–1 mg/kg/h durante 24–72 h, tras bolo de 1–2 mg/kg.','Máximo recomendado 7 mg/kg en todo el tratamiento, especial precaución en insuficiencia renal.','Contraindicado en déficit de G6PD y con serotoninérgicos (ISRS, IRSNA, IMAO). Interfiere con la pulsioximetría.']},
   {id:'dob', name:'Dobutamina', short:'DOB', unit:'µg/kg/min', per:'kgmin', amountUnit:'mg', factor:1000, concUnit:'µg/ml',
    amount:250, volume:50, ownDilution:true, pres:'Vial 250 mg / 20 ml', diluent:'SSF o SG 5 %',
    prep:'250 mg (1 vial) + 30 ml de SSF o SG 5 %. La dobutamina no figura en el protocolo; dilución estándar de jeringa.',
