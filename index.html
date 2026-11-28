@@ -72,6 +72,8 @@ input:focus{outline:none}
 .linkbtn{appearance:none;border:0;background:none;color:var(--accent);font:inherit;font-size:14px;font-weight:600;text-decoration:underline;padding:0;cursor:pointer}
 .prep{font-size:13px;color:var(--muted);margin:0}
 .werr{color:var(--bad)}
+.inp.bad{border-color:var(--bad)}
+.ferr{margin:4px 0 0;font-size:13px;font-weight:600;color:var(--bad)}
 .band .tag.ok{background:var(--accent);color:var(--accent-ink)}
 
 /* Modo */
@@ -164,11 +166,13 @@ body.calc .wrap{padding-top:12px;gap:16px}
     <div class="fields">
       <div class="field">
         <label for="amount" id="amountLabel">Cantidad de fármaco</label>
-        <div class="inp"><input id="amount" inputmode="decimal" autocomplete="off" aria-describedby="amountUnit"><span id="amountUnit">mg</span></div>
+        <div class="inp"><input id="amount" inputmode="decimal" autocomplete="off" aria-describedby="amountUnit amountErr"><span id="amountUnit">mg</span></div>
+        <p class="ferr" id="amountErr" role="alert" hidden></p>
       </div>
       <div class="field">
         <label for="volume">Volumen total</label>
-        <div class="inp"><input id="volume" inputmode="decimal" autocomplete="off" aria-describedby="volumeUnit"><span id="volumeUnit">ml</span></div>
+        <div class="inp"><input id="volume" inputmode="decimal" autocomplete="off" aria-describedby="volumeUnit volumeErr"><span id="volumeUnit">ml</span></div>
+        <p class="ferr" id="volumeErr" role="alert" hidden></p>
       </div>
     </div>
     <div class="conc" id="conc"></div>
@@ -178,7 +182,8 @@ body.calc .wrap{padding-top:12px;gap:16px}
   <section id="weightSec" aria-labelledby="l-w">
     <div class="field">
       <label for="weight" id="l-w">Peso real <span id="wErr" class="werr" hidden></span></label>
-      <div class="inp"><input id="weight" inputmode="decimal" autocomplete="off" aria-describedby="weightUnit"><span id="weightUnit">kg</span></div>
+      <div class="inp"><input id="weight" inputmode="decimal" autocomplete="off" aria-describedby="weightUnit weightErr"><span id="weightUnit">kg</span></div>
+      <p class="ferr" id="weightErr" role="alert" hidden></p>
     </div>
   </section>
 
@@ -195,7 +200,8 @@ body.calc .wrap{padding-top:12px;gap:16px}
     </div>
     <div class="field">
       <label for="value" id="valueLabel">Dosis</label>
-      <div class="inp"><input id="value" inputmode="decimal" autocomplete="off" aria-describedby="valueUnit"><span id="valueUnit"></span></div>
+      <div class="inp"><input id="value" inputmode="decimal" autocomplete="off" aria-describedby="valueUnit valueErr"><span id="valueUnit"></span></div>
+      <p class="ferr" id="valueErr" role="alert" hidden></p>
     </div>
   </section>
 
@@ -285,7 +291,10 @@ const $ = id => document.getElementById(id);
 let drug = DRUGS[0], mode = 'dose';
 const values = {}; // dosis o ritmo recordados por fármaco y modo
 
-const parse = s => { if(s==null) return NaN; s=String(s).trim().replace(/\s/g,'').replace(',', '.'); if(!/^\d*\.?\d+$|^\d+\.$/.test(s)) return NaN; return parseFloat(s); };
+// Un punto de miles (1.000, 2.500,5) no se interpreta: se marca la casilla para que la persona lo corrija.
+const MILES = /^[1-9]\d{0,2}(\.\d{3})+(,\d*)?$/;
+const hasMiles = s => MILES.test(String(s==null?'':s).trim().replace(/\s/g,''));
+const parse = s => { if(s==null) return NaN; if(hasMiles(s)) return NaN; s=String(s).trim().replace(/\s/g,'').replace(',', '.'); if(!/^\d*\.?\d+$|^\d+\.$/.test(s)) return NaN; return parseFloat(s); };
 const fmt = (n, max=2) => {
   if(!isFinite(n)) return '—';
   let d = max;
@@ -342,7 +351,20 @@ function setMode(m, keep){
   update();
 }
 
+const FIELD_MSG = {amount:'Revisa la cantidad indicada', volume:'Revisa el volumen indicado', weight:'Revisa el peso indicado', value:null};
+function checkMiles(){
+  ['amount','volume','weight','value'].forEach(id=>{
+    const el=$(id), bad=hasMiles(el.value);
+    const what = FIELD_MSG[id] || (mode==='dose' ? 'Revisa la dosis indicada' : 'Revisa la velocidad indicada');
+    el.parentNode.classList.toggle('bad', bad);
+    el.setAttribute('aria-invalid', bad ? 'true' : 'false');
+    $(id+'Err').hidden = !bad;
+    $(id+'Err').textContent = bad ? `${what}: sin punto de miles (1000) y con coma para los decimales (1,5).` : '';
+  });
+}
+
 function update(){
+  checkMiles();
   const c = conc(), dc = defaultConc(drug);
   const kg = parse($('weight').value);
   values[drug.id+'|'+mode] = $('value').value;
