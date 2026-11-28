@@ -72,6 +72,8 @@ input:focus{outline:none}
 .linkbtn{appearance:none;border:0;background:none;color:var(--accent);font:inherit;font-size:14px;font-weight:600;text-decoration:underline;padding:0;cursor:pointer}
 .prep{font-size:13px;color:var(--muted);margin:0}
 .werr{color:var(--bad)}
+.inp.bad{border-color:var(--bad)}
+.ferr{margin:4px 0 0;font-size:13px;font-weight:600;color:var(--bad)}
 .band .tag.ok{background:var(--accent);color:var(--accent-ink)}
 
 /* Modo */
@@ -164,7 +166,8 @@ body.calc .wrap{padding-top:12px;gap:16px}
     <div class="fields">
       <div class="field">
         <label for="amount" id="amountLabel">Cantidad de fármaco</label>
-        <div class="inp"><input id="amount" inputmode="decimal" autocomplete="off" aria-describedby="amountUnit"><span id="amountUnit">mg</span></div>
+        <div class="inp"><input id="amount" inputmode="decimal" autocomplete="off" aria-describedby="amountUnit amountErr"><span id="amountUnit">mg</span></div>
+        <p class="ferr" id="amountErr" role="alert" hidden></p>
       </div>
       <div class="field">
         <label for="volume">Volumen total</label>
@@ -178,7 +181,8 @@ body.calc .wrap{padding-top:12px;gap:16px}
   <section id="weightSec" aria-labelledby="l-w">
     <div class="field">
       <label for="weight" id="l-w">Peso real <span id="wErr" class="werr" hidden></span></label>
-      <div class="inp"><input id="weight" inputmode="decimal" autocomplete="off" aria-describedby="weightUnit"><span id="weightUnit">kg</span></div>
+      <div class="inp"><input id="weight" inputmode="decimal" autocomplete="off" aria-describedby="weightUnit weightErr"><span id="weightUnit">kg</span></div>
+      <p class="ferr" id="weightErr" role="alert" hidden></p>
     </div>
   </section>
 
@@ -195,7 +199,8 @@ body.calc .wrap{padding-top:12px;gap:16px}
     </div>
     <div class="field">
       <label for="value" id="valueLabel">Dosis</label>
-      <div class="inp"><input id="value" inputmode="decimal" autocomplete="off" aria-describedby="valueUnit"><span id="valueUnit"></span></div>
+      <div class="inp"><input id="value" inputmode="decimal" autocomplete="off" aria-describedby="valueUnit valueErr"><span id="valueUnit"></span></div>
+      <p class="ferr" id="valueErr" role="alert" hidden></p>
     </div>
   </section>
 
@@ -269,7 +274,7 @@ const DRUGS = [
                d>1 ? ['warn','Por encima de 1 mg/kg/h, el máximo del rango del protocolo.'] :
                d<0.25 ? ['warn','Por debajo del rango del protocolo (0,25–1 mg/kg/h).'] :
                ['ok','Dentro del rango del protocolo (0,25–1 mg/kg/h).'],
-   notes:['Perfusión de 0,25–1 mg/kg/h durante 24–72 h, tras bolo de 1–2 mg/kg.','No superar 7 mg/kg acumulados en todo el tratamiento.','Contraindicado en déficit de G6PD y con serotoninérgicos (ISRS, IRSNA, IMAO). Interfiere con la pulsioximetría.']},
+   notes:['Perfusión de 0,25–1 mg/kg/h durante 24–72 h, tras bolo de 1–2 mg/kg.','Máximo recomendado 7 mg/kg en todo el tratamiento, especial precaución en insuficiencia renal.','Contraindicado en déficit de G6PD y con serotoninérgicos (ISRS, IRSNA, IMAO). Interfiere con la pulsioximetría.']},
   {id:'dob', name:'Dobutamina', short:'DOB', unit:'µg/kg/min', per:'kgmin', amountUnit:'mg', factor:1000, concUnit:'µg/ml',
    amount:250, volume:50, ownDilution:true, pres:'Vial 250 mg / 20 ml', diluent:'SSF o SG 5 %',
    prep:'250 mg (1 vial) + 30 ml de SSF o SG 5 %. La dobutamina no figura en el protocolo; dilución estándar de jeringa.',
@@ -285,7 +290,12 @@ const $ = id => document.getElementById(id);
 let drug = DRUGS[0], mode = 'dose';
 const values = {}; // dosis o ritmo recordados por fármaco y modo
 
-const parse = s => { if(s==null) return NaN; s=String(s).trim().replace(/\s/g,'').replace(',', '.'); if(!/^\d*\.?\d+$|^\d+\.$/.test(s)) return NaN; return parseFloat(s); };
+// Un punto de miles (1.000, 2.500,5) no se interpreta: se marca la casilla para que la persona lo corrija.
+const MILES = /^[1-9]\d{0,2}(\.\d{3})+(,\d*)?$/;
+const hasMiles = s => MILES.test(String(s==null?'':s).trim().replace(/\s/g,''));
+const parse = s => { if(s==null) return NaN; if(hasMiles(s)) return NaN; s=String(s).trim().replace(/\s/g,'').replace(',', '.'); if(!/^\d*\.?\d+$|^\d+\.$/.test(s)) return NaN; return parseFloat(s); };
+// En el volumen sí se acepta el punto de miles (bolsa de 1.000 ml = 1000 ml): ahí no hay decimales de tres cifras.
+const parseVol = s => hasMiles(s) ? parse(String(s).replace(/\./g,'')) : parse(s);
 const fmt = (n, max=2) => {
   if(!isFinite(n)) return '—';
   let d = max;
@@ -295,7 +305,7 @@ const fmt = (n, max=2) => {
 const fmtIn = n => String(n).replace('.', ',');
 
 function conc(){ // en unidades de dosis por ml
-  const a = parse($('amount').value), v = parse($('volume').value);
+  const a = parse($('amount').value), v = parseVol($('volume').value);
   if(!(a>0) || !(v>0)) return NaN;
   return a*drug.factor/v;
 }
@@ -342,7 +352,20 @@ function setMode(m, keep){
   update();
 }
 
+const FIELD_MSG = {amount:'Revisa la cantidad indicada', weight:'Revisa el peso indicado', value:null};
+function checkMiles(){
+  ['amount','weight','value'].forEach(id=>{
+    const el=$(id), bad=hasMiles(el.value);
+    const what = FIELD_MSG[id] || (mode==='dose' ? 'Revisa la dosis indicada' : 'Revisa la velocidad indicada');
+    el.parentNode.classList.toggle('bad', bad);
+    el.setAttribute('aria-invalid', bad ? 'true' : 'false');
+    $(id+'Err').hidden = !bad;
+    $(id+'Err').textContent = bad ? `${what}: sin punto de miles (1000) y con coma para los decimales (1,5).` : '';
+  });
+}
+
 function update(){
+  checkMiles();
   const c = conc(), dc = defaultConc(drug);
   const kg = parse($('weight').value);
   values[drug.id+'|'+mode] = $('value').value;
@@ -350,7 +373,7 @@ function update(){
   // Concentración
   const isDefault = isFinite(c) && Math.abs(c-dc)/dc < 1e-9;
   const wOk0 = weightOk(kg);
-  const a = parse($('amount').value), vol0 = parse($('volume').value);
+  const a = parse($('amount').value), vol0 = parseVol($('volume').value);
   const cTxt = isFinite(c) ? `${fmt(c,3)} ${drug.concUnit}` : '—';
   const tag = isFinite(c) ? (isDefault ? `<span class="tag ok">${drug.ownDilution ? 'Dilución por defecto' : 'Acorde al protocolo'}</span>` : '<span class="tag mod">Dilución modificada</span>') : '';
   const wTxt = needsWeight() ? (wOk0 ? fmt(kg,1)+' kg' : '—') : 'No depende del peso';

@@ -122,6 +122,23 @@ function comprobar(ok, texto) { comprobaciones++; if (!ok) fallos.push(texto); }
       await p.click('#go');
       comprobar(await p.$$eval('#back, #table tbody tr, .tabs button', e => e.every(x => x.getBoundingClientRect().height >= 44)), 'hay botones o filas de menos de 44 px de alto');
       await volver();
+      // 6e. Un punto de miles (1.000) no se interpreta como 1: la casilla avisa y no se calcula
+      await elegir('na'); await p.fill('#weight', '70');
+      await p.fill('#volume', '1.000');
+      comprobar(await p.$eval('#conc', e => e.textContent.includes('5 µg/ml')), 'volumen «1.000» con 5 mg: debería leerse como 1000 ml (5 µg/ml)');
+      await p.fill('#amount', '1.000');
+      comprobar((await boton()).bloqueado, 'cantidad «1.000»: deja calcular');
+      comprobar(await p.$eval('#amountErr', e => !e.hidden && e.textContent.startsWith('Revisa la cantidad indicada')), 'cantidad «1.000»: falta el aviso en la casilla');
+      await p.fill('#amount', '5'); await p.fill('#volume', '50');
+      comprobar(await p.$eval('#amountErr', e => e.hidden), 'cantidad corregida: el aviso no desaparece');
+      await p.fill('#weight', '1.070');
+      comprobar((await boton()).bloqueado && await p.$eval('#weightErr', e => !e.hidden), 'peso «1.070»: no avisa o deja calcular');
+      await p.fill('#weight', '70'); await p.click('#go'); await p.click('#m-dose');
+      await p.fill('#value', '1.000');
+      comprobar(await p.$('#result .big') === null && await p.$eval('#valueErr', e => !e.hidden && e.textContent.startsWith('Revisa la dosis indicada')), 'dosis «1.000»: no avisa o muestra un resultado');
+      await p.fill('#value', '0.5');
+      comprobar(await p.$eval('#valueErr', e => e.hidden) && await cifra() === '21', 'dosis «0.5»: debería leerse como 0,5 y dar 21 ml/h');
+      await volver();
       // 7. «Cambiar» vuelve a la primera pantalla al primer toque aunque la dirección lleve #calculo
       const q = await ctx.newPage();
       await q.goto(URL_APP + '#calculo'); await q.fill('#weight', '70'); await q.click('#go'); await q.click('#back');

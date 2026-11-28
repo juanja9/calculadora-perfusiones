@@ -6,6 +6,8 @@ Diluciones y ritmo de infusión (ml/h) de los fármacos vasoactivos del protocol
 
 Elaborado por Juan Javier Díaz Castillo, FEA Anestesiología y Reanimación.
 
+© 2026 Juan Javier Díaz Castillo. Todos los derechos reservados.
+
 ## Diluciones por defecto
 
 | Fármaco | Dilución | Concentración | Unidad de dosis |
