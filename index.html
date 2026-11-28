@@ -171,8 +171,7 @@ body.calc .wrap{padding-top:12px;gap:16px}
       </div>
       <div class="field">
         <label for="volume">Volumen total</label>
-        <div class="inp"><input id="volume" inputmode="decimal" autocomplete="off" aria-describedby="volumeUnit volumeErr"><span id="volumeUnit">ml</span></div>
-        <p class="ferr" id="volumeErr" role="alert" hidden></p>
+        <div class="inp"><input id="volume" inputmode="decimal" autocomplete="off" aria-describedby="volumeUnit"><span id="volumeUnit">ml</span></div>
       </div>
     </div>
     <div class="conc" id="conc"></div>
@@ -295,6 +294,8 @@ const values = {}; // dosis o ritmo recordados por fármaco y modo
 const MILES = /^[1-9]\d{0,2}(\.\d{3})+(,\d*)?$/;
 const hasMiles = s => MILES.test(String(s==null?'':s).trim().replace(/\s/g,''));
 const parse = s => { if(s==null) return NaN; if(hasMiles(s)) return NaN; s=String(s).trim().replace(/\s/g,'').replace(',', '.'); if(!/^\d*\.?\d+$|^\d+\.$/.test(s)) return NaN; return parseFloat(s); };
+// En el volumen sí se acepta el punto de miles (bolsa de 1.000 ml = 1000 ml): ahí no hay decimales de tres cifras.
+const parseVol = s => hasMiles(s) ? parse(String(s).replace(/\./g,'')) : parse(s);
 const fmt = (n, max=2) => {
   if(!isFinite(n)) return '—';
   let d = max;
@@ -304,7 +305,7 @@ const fmt = (n, max=2) => {
 const fmtIn = n => String(n).replace('.', ',');
 
 function conc(){ // en unidades de dosis por ml
-  const a = parse($('amount').value), v = parse($('volume').value);
+  const a = parse($('amount').value), v = parseVol($('volume').value);
   if(!(a>0) || !(v>0)) return NaN;
   return a*drug.factor/v;
 }
@@ -351,9 +352,9 @@ function setMode(m, keep){
   update();
 }
 
-const FIELD_MSG = {amount:'Revisa la cantidad indicada', volume:'Revisa el volumen indicado', weight:'Revisa el peso indicado', value:null};
+const FIELD_MSG = {amount:'Revisa la cantidad indicada', weight:'Revisa el peso indicado', value:null};
 function checkMiles(){
-  ['amount','volume','weight','value'].forEach(id=>{
+  ['amount','weight','value'].forEach(id=>{
     const el=$(id), bad=hasMiles(el.value);
     const what = FIELD_MSG[id] || (mode==='dose' ? 'Revisa la dosis indicada' : 'Revisa la velocidad indicada');
     el.parentNode.classList.toggle('bad', bad);
@@ -372,7 +373,7 @@ function update(){
   // Concentración
   const isDefault = isFinite(c) && Math.abs(c-dc)/dc < 1e-9;
   const wOk0 = weightOk(kg);
-  const a = parse($('amount').value), vol0 = parse($('volume').value);
+  const a = parse($('amount').value), vol0 = parseVol($('volume').value);
   const cTxt = isFinite(c) ? `${fmt(c,3)} ${drug.concUnit}` : '—';
   const tag = isFinite(c) ? (isDefault ? `<span class="tag ok">${drug.ownDilution ? 'Dilución por defecto' : 'Acorde al protocolo'}</span>` : '<span class="tag mod">Dilución modificada</span>') : '';
   const wTxt = needsWeight() ? (wOk0 ? fmt(kg,1)+' kg' : '—') : 'No depende del peso';

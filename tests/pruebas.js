@@ -125,10 +125,12 @@ function comprobar(ok, texto) { comprobaciones++; if (!ok) fallos.push(texto); }
       // 6e. Un punto de miles (1.000) no se interpreta como 1: la casilla avisa y no se calcula
       await elegir('na'); await p.fill('#weight', '70');
       await p.fill('#volume', '1.000');
-      comprobar((await boton()).bloqueado, 'volumen «1.000»: deja calcular');
-      comprobar(await p.$eval('#volumeErr', e => !e.hidden && e.textContent.startsWith('Revisa el volumen indicado')), 'volumen «1.000»: falta el aviso en la casilla');
-      await p.fill('#volume', '50');
-      comprobar(await p.$eval('#volumeErr', e => e.hidden), 'volumen corregido: el aviso no desaparece');
+      comprobar(await p.$eval('#conc', e => e.textContent.includes('5 µg/ml')), 'volumen «1.000» con 5 mg: debería leerse como 1000 ml (5 µg/ml)');
+      await p.fill('#amount', '1.000');
+      comprobar((await boton()).bloqueado, 'cantidad «1.000»: deja calcular');
+      comprobar(await p.$eval('#amountErr', e => !e.hidden && e.textContent.startsWith('Revisa la cantidad indicada')), 'cantidad «1.000»: falta el aviso en la casilla');
+      await p.fill('#amount', '5'); await p.fill('#volume', '50');
+      comprobar(await p.$eval('#amountErr', e => e.hidden), 'cantidad corregida: el aviso no desaparece');
       await p.fill('#weight', '1.070');
       comprobar((await boton()).bloqueado && await p.$eval('#weightErr', e => !e.hidden), 'peso «1.070»: no avisa o deja calcular');
       await p.fill('#weight', '70'); await p.click('#go'); await p.click('#m-dose');
