@@ -20,7 +20,7 @@ const AVISOS_DOSIS = [
   ['at2', '40', 'ok'], ['at2', '41', 'warn'], ['at2', '80', 'warn'], ['at2', '81', 'bad'],
   ['am', '1', 'ok'], ['am', '1,1', 'warn'],
   ['dob', '20', 'ok'], ['dob', '21', 'warn'],
-  ['vp', '0,1', 'warn'], ['vp', '0,11', 'bad'], ['am', '2', 'warn'], ['am', '2,1', 'bad'], ['dob', '40', 'warn'], ['dob', '41', 'bad'],
+  ['vp', '0,04', 'warn'], ['vp', '0,041', 'bad'], ['am', '2', 'warn'], ['am', '2,1', 'bad'], ['dob', '40', 'warn'], ['dob', '41', 'bad'],
 ];
 // Tope general de ritmo (aviso ámbar encima del número si > 100 ml/h o < 0,1 ml/h):
 // [fármaco, peso, cantidad, volumen, modo, valor, cifra mostrada, aviso de ritmo (null = sin aviso), aviso de dosis]

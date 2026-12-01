@@ -245,7 +245,7 @@ const DRUGS = [
    amount:40, volume:50, pres:'Argipresina 40 UI / 2 ml', diluent:'SSF',
    prep:'1 vial (40 UI / 2 ml) + 48 ml de SSF. No depende del peso.',
    rows:[0.01,0.02,0.03,0.04], rowNotes:{0.01:'inicio',0.03:'máx. protocolo'},
-   statusFn:d=> d>0.1 ? ['bad','Dosis muy por encima de lo habitual: revisa unidades (UI/min, no UI/h).'] :
+   statusFn:d=> d>0.04 ? ['bad','Por encima de 0,04 UI/min: dosis muy alta. Revisa unidades (UI/min, no UI/h).'] :
                d>0.03 ? ['warn','Por encima de 0,03 UI/min, el máximo que recoge el protocolo.'] :
                d<0.01 ? ['warn','Por debajo de la dosis de inicio (0,01 UI/min).'] :
                ['ok','Dentro del rango del protocolo (0,01–0,03 UI/min).'],
