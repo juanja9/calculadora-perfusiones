@@ -95,6 +95,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px;position
 .status.warn{background:var(--warn-bg);color:var(--warn)}
 .status.bad{background:var(--bad-bg);color:var(--bad)}
 .status.info{background:var(--surface);color:var(--fg)}
+.status.ritmo{border-top:0;border-bottom:2px solid var(--rule)}
 .math{padding:10px 14px;font-size:13px;color:var(--muted);border-top:1px solid var(--hair);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .empty{padding:16px 14px;color:var(--muted);font-size:15px}
 
@@ -311,6 +312,13 @@ function conc(){ // en unidades de dosis por ml
 }
 function defaultConc(d){ return d.amount*d.factor/d.volume; }
 const WARN_KG = 150, MAX_KG = 200;
+// Tope general de ritmo, igual para todos los fármacos: detecta errores de dosis, unidades o dilución
+const RATE_MIN = 0.1, RATE_MAX = 100; // ml/h
+function rateStatus(r){
+  if(r>RATE_MAX) return ['warn',`Ritmo por encima de ${RATE_MAX} ml/h: comprueba dosis, unidades y dilución antes de programar la bomba.`];
+  if(r<RATE_MIN) return ['warn',`Ritmo por debajo de 0,1 ml/h: la bomba no puede programarlo con fiabilidad. Revisa la dosis y la dilución.`];
+  return null;
+}
 function needsWeight(){ return drug.per!=='min'; }
 function weightOk(kg){ return !needsWeight() || (kg>0 && kg<=MAX_KG); }
 function doseToRate(dose, kg, c){ // ml/h
@@ -402,12 +410,17 @@ function update(){
     let rate, dose;
     if(mode==='dose'){ dose=v; rate=doseToRate(v,kg,c); } else { rate=v; dose=rateToDose(v,kg,c); }
     // 6 cifras significativas: evita que restos de coma flotante (0,030000000000000002) crucen un umbral
-    const [st, msg] = drug.statusFn(parseFloat(dose.toPrecision(6)));
+    let [st, msg] = drug.statusFn(parseFloat(dose.toPrecision(6)));
+    const rs = rateStatus(parseFloat(rate.toPrecision(6)));
+    // Con un ritmo fuera de lo razonable no se da el visto bueno verde a la dosis
+    if(rs && st==='ok') st = 'info';
+    // Un ritmo casi nulo no se redondea a 0
+    const rateTxt = rate<0.01 ? '&lt;&nbsp;0,01' : fmt(rate,2);
     const head = mode==='dose'
-      ? `<span class="k">Programar la bomba a</span><div class="big">${fmt(rate,2)}<small>ml/h</small></div>`
+      ? `<span class="k">Programar la bomba a</span><div class="big">${rateTxt}<small>ml/h</small></div>`
       : `<span class="k">El paciente recibe</span><div class="big">${fmt(dose,3)}<small>${drug.unit}</small></div>`;
-    res.innerHTML = `<div class="main">${head}</div>
-      <div class="status ${st}">${msg}</div>${heavy ? `<div class="status bad">Peso de ${fmt(kg,1)} kg: confirma que es el peso real del paciente.</div>` : ''}
+    res.innerHTML = `${rs ? `<div class="status ${rs[0]} ritmo">${rs[1]}</div>` : ''}<div class="main">${head}</div>
+      <div class="status ${st} dosis">${msg}</div>${heavy ? `<div class="status bad">Peso de ${fmt(kg,1)} kg: confirma que es el peso real del paciente.</div>` : ''}
       <div class="math">${mathLine(dose, rate, kg, c)}</div>`;
     animateResult(res);
   }

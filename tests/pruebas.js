@@ -20,6 +20,19 @@ const AVISOS_DOSIS = [
   ['at2', '40', 'ok'], ['at2', '41', 'warn'], ['at2', '80', 'warn'], ['at2', '81', 'bad'],
   ['am', '1', 'ok'], ['am', '1,1', 'warn'],
   ['dob', '20', 'ok'], ['dob', '21', 'warn'],
+  ['vp', '0,1', 'warn'], ['vp', '0,11', 'bad'], ['am', '2', 'warn'], ['am', '2,1', 'bad'], ['dob', '40', 'warn'], ['dob', '41', 'bad'],
+];
+// Tope general de ritmo (aviso ámbar encima del número si > 100 ml/h o < 0,1 ml/h):
+// [fármaco, peso, cantidad, volumen, modo, valor, cifra mostrada, aviso de ritmo (null = sin aviso), aviso de dosis]
+const TOPE_RITMO = [
+  ['na', '70', null, null, 'dose', '2,38', '99,96', null, 'bad'],
+  ['na', '70', null, null, 'dose', '2,5', '105', 'warn', 'bad'],
+  ['am', '100', null, null, 'dose', '1', '100', null, 'ok'],
+  ['am', '150', null, null, 'dose', '1', '150', 'warn', 'info'],
+  ['at2', '70', '2,5', '0,01', 'dose', '20', '< 0,01', 'warn', 'info'],
+  ['vp', null, null, null, 'rate', '0,1', '0,001', null, 'warn'],
+  ['vp', null, null, null, 'rate', '0,09', '0,001', 'warn', 'warn'],
+  ['na', '70', null, null, 'rate', '101', '2,405', 'warn', 'bad'],
 ];
 // Modo «ml/h → dosis»: [fármaco, peso, ml/h, dosis mostrada, aviso]. El aviso debe coincidir con la cifra mostrada.
 const AVISOS_RITMO = [
@@ -51,7 +64,8 @@ function comprobar(ok, texto) { comprobaciones++; if (!ok) fallos.push(texto); }
     const volver = async () => { await p.click('#back'); await p.waitForFunction(() => !document.getElementById('s1').hidden); };
     const boton = () => p.$eval('#go', e => ({ texto: e.textContent, bloqueado: e.disabled }));
     const desborde = () => p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    const aviso = () => p.$eval('#result .status', e => e.className.replace(/\b(status|enter)\b/g, '').trim());
+    const aviso = () => p.$eval('#result .status.dosis', e => e.className.replace(/\b(status|enter|dosis)\b/g, '').trim());
+    const avisoRitmo = () => p.$eval('#result', e => { const r = e.querySelector('.status.ritmo'); return r ? r.className.replace(/\b(status|enter|ritmo)\b/g, '').trim() : null; });
     const cifra = () => p.$eval('#result .big', e => e.firstChild.textContent.trim());
 
     // 1. El peso empieza vacío y bloquea el cálculo, salvo en vasopresina
@@ -96,6 +110,22 @@ function comprobar(ok, texto) { comprobaciones++; if (!ok) fallos.push(texto); }
         comprobar(a === esperado, `${id} ${kg || '-'} kg ${ritmo} ml/h: aviso «${a}» y debería ser «${esperado}»`);
         await p.click('#m-dose'); await volver();
       }
+      // 4b. Tope general de ritmo, con el aviso encima del número
+      for (const [id, kg, cant, vol, modo, valor, muestra, esperadoR, esperadoD] of TOPE_RITMO) {
+        await elegir(id); if (kg) await p.fill('#weight', kg);
+        if (cant) { await p.fill('#amount', cant); await p.fill('#volume', vol); }
+        await p.click('#go'); await p.click(modo === 'dose' ? '#m-dose' : '#m-rate'); await p.fill('#value', valor);
+        const c = (await cifra()).replace(/\s/g, ' '), r = await avisoRitmo(), d = await aviso();
+        const encima = await p.$eval('#result', e => { const r = e.querySelector('.status.ritmo'); return !r || r.compareDocumentPosition(e.querySelector('.main')) & Node.DOCUMENT_POSITION_FOLLOWING; });
+        const caso = `${id} ${kg || '-'} kg ${valor} (${modo})`;
+        comprobar(c === muestra, `${caso}: muestra ${c} y debería mostrar ${muestra}`);
+        comprobar(r === esperadoR, `${caso}: aviso de ritmo «${r}» y debería ser «${esperadoR}»`);
+        comprobar(d === esperadoD, `${caso}: aviso de dosis «${d}» y debería ser «${esperadoD}»`);
+        comprobar(!!encima, `${caso}: el aviso de ritmo no está encima del número`);
+        await p.click('#m-dose'); await volver();
+        if (cant) { await elegir('na'); await elegir(id); }
+      }
+      await p.fill('#weight', '70');
       // 5. Límites de peso
       await elegir('na');
       for (const [kg, calcula, avisa] of PESOS) {
