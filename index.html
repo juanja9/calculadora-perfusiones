@@ -279,7 +279,7 @@ const DRUGS = [
   {id:'dob', name:'Dobutamina', short:'DOB', unit:'µg/kg/min', per:'kgmin', amountUnit:'mg', factor:1000, concUnit:'µg/ml',
    amount:250, volume:50, ownDilution:true, pres:'Vial 250 mg / 20 ml', diluent:'SSF o SG 5 %',
    prep:'250 mg (1 vial) + 30 ml de SSF o SG 5 %. La dobutamina no figura en el protocolo; dilución estándar de jeringa.',
-   rows:[2.5,5,7.5,10,15,20], rowNotes:{2.5:'inicio'},
+   rows:[2.5,5,7.5,10,15], rowNotes:{2.5:'inicio'},
    statusFn:d=> d>15 ? ['bad','Por encima de 15 µg/kg/min: dosis muy alta. Revisa unidades y dilución.'] :
                d>10 ? ['warn','Por encima de 10 µg/kg/min: dosis alta.'] :
                d<2 ? ['warn','Por debajo de 2 µg/kg/min.'] :
