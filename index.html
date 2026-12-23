@@ -95,6 +95,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px;position
 .status.warn{background:var(--warn-bg);color:var(--warn)}
 .status.bad{background:var(--bad-bg);color:var(--bad)}
 .status.info{background:var(--surface);color:var(--fg)}
+.status.ritmo{border-top:0;border-bottom:2px solid var(--rule)}
 .math{padding:10px 14px;font-size:13px;color:var(--muted);border-top:1px solid var(--hair);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .empty{padding:16px 14px;color:var(--muted);font-size:15px}
 
@@ -244,7 +245,7 @@ const DRUGS = [
    amount:40, volume:50, pres:'Argipresina 40 UI / 2 ml', diluent:'SSF',
    prep:'1 vial (40 UI / 2 ml) + 48 ml de SSF. No depende del peso.',
    rows:[0.01,0.02,0.03,0.04], rowNotes:{0.01:'inicio',0.03:'máx. protocolo'},
-   statusFn:d=> d>0.1 ? ['bad','Dosis muy por encima de lo habitual: revisa unidades (UI/min, no UI/h).'] :
+   statusFn:d=> d>0.04 ? ['bad','Por encima de 0,04 UI/min: dosis muy alta. Revisa unidades (UI/min, no UI/h).'] :
                d>0.03 ? ['warn','Por encima de 0,03 UI/min, el máximo que recoge el protocolo.'] :
                d<0.01 ? ['warn','Por debajo de la dosis de inicio (0,01 UI/min).'] :
                ['ok','Dentro del rango del protocolo (0,01–0,03 UI/min).'],
@@ -278,12 +279,12 @@ const DRUGS = [
   {id:'dob', name:'Dobutamina', short:'DOB', unit:'µg/kg/min', per:'kgmin', amountUnit:'mg', factor:1000, concUnit:'µg/ml',
    amount:250, volume:50, ownDilution:true, pres:'Vial 250 mg / 20 ml', diluent:'SSF o SG 5 %',
    prep:'250 mg (1 vial) + 30 ml de SSF o SG 5 %. La dobutamina no figura en el protocolo; dilución estándar de jeringa.',
-   rows:[2.5,5,7.5,10,15,20], rowNotes:{2.5:'inicio'},
-   statusFn:d=> d>40 ? ['bad','Supera 40 µg/kg/min: revisa unidades y dilución.'] :
-               d>20 ? ['warn','Por encima de 20 µg/kg/min.'] :
+   rows:[2.5,5,7.5,10,15], rowNotes:{2.5:'inicio'},
+   statusFn:d=> d>15 ? ['bad','Por encima de 15 µg/kg/min: dosis muy alta. Revisa unidades y dilución.'] :
+               d>10 ? ['warn','Por encima de 10 µg/kg/min: dosis alta.'] :
                d<2 ? ['warn','Por debajo de 2 µg/kg/min.'] :
-               ['ok','Dentro del rango habitual (2–20 µg/kg/min).'],
-   notes:['Inotrópico. No figura en el protocolo de shock distributivo; se incluye para la disfunción cardiaca asociada.','Rango habitual 2,5–10 µg/kg/min (hasta 20).']}
+               ['ok','Dentro del rango habitual (2–10 µg/kg/min).'],
+   notes:['Inotrópico. No figura en el protocolo de shock distributivo; se incluye para la disfunción cardiaca asociada.','Rango habitual 2,5–10 µg/kg/min; dosis alta por encima de 10 y muy alta por encima de 15.']}
 ];
 
 const $ = id => document.getElementById(id);
@@ -311,6 +312,13 @@ function conc(){ // en unidades de dosis por ml
 }
 function defaultConc(d){ return d.amount*d.factor/d.volume; }
 const WARN_KG = 150, MAX_KG = 200;
+// Tope general de ritmo, igual para todos los fármacos: detecta errores de dosis, unidades o dilución
+const RATE_MIN = 0.1, RATE_MAX = 100; // ml/h
+function rateStatus(r){
+  if(r>RATE_MAX) return ['warn',`Ritmo por encima de ${RATE_MAX} ml/h: comprueba dosis, unidades y dilución antes de programar la bomba.`];
+  if(r<RATE_MIN) return ['warn',`Ritmo por debajo de 0,1 ml/h: la bomba no puede programarlo con fiabilidad. Revisa la dosis y la dilución.`];
+  return null;
+}
 function needsWeight(){ return drug.per!=='min'; }
 function weightOk(kg){ return !needsWeight() || (kg>0 && kg<=MAX_KG); }
 function doseToRate(dose, kg, c){ // ml/h
@@ -402,12 +410,17 @@ function update(){
     let rate, dose;
     if(mode==='dose'){ dose=v; rate=doseToRate(v,kg,c); } else { rate=v; dose=rateToDose(v,kg,c); }
     // 6 cifras significativas: evita que restos de coma flotante (0,030000000000000002) crucen un umbral
-    const [st, msg] = drug.statusFn(parseFloat(dose.toPrecision(6)));
+    let [st, msg] = drug.statusFn(parseFloat(dose.toPrecision(6)));
+    const rs = rateStatus(parseFloat(rate.toPrecision(6)));
+    // Con un ritmo fuera de lo razonable no se da el visto bueno verde a la dosis
+    if(rs && st==='ok') st = 'info';
+    // Un ritmo casi nulo no se redondea a 0
+    const rateTxt = rate<0.01 ? '&lt;&nbsp;0,01' : fmt(rate,2);
     const head = mode==='dose'
-      ? `<span class="k">Programar la bomba a</span><div class="big">${fmt(rate,2)}<small>ml/h</small></div>`
+      ? `<span class="k">Programar la bomba a</span><div class="big">${rateTxt}<small>ml/h</small></div>`
       : `<span class="k">El paciente recibe</span><div class="big">${fmt(dose,3)}<small>${drug.unit}</small></div>`;
-    res.innerHTML = `<div class="main">${head}</div>
-      <div class="status ${st}">${msg}</div>${heavy ? `<div class="status bad">Peso de ${fmt(kg,1)} kg: confirma que es el peso real del paciente.</div>` : ''}
+    res.innerHTML = `${rs ? `<div class="status ${rs[0]} ritmo">${rs[1]}</div>` : ''}<div class="main">${head}</div>
+      <div class="status ${st} dosis">${msg}</div>${heavy ? `<div class="status bad">Peso de ${fmt(kg,1)} kg: confirma que es el peso real del paciente.</div>` : ''}
       <div class="math">${mathLine(dose, rate, kg, c)}</div>`;
     animateResult(res);
   }
