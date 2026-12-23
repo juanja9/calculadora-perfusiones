@@ -20,7 +20,7 @@ const AVISOS_DOSIS = [
   ['at2', '40', 'ok'], ['at2', '41', 'warn'], ['at2', '80', 'warn'], ['at2', '81', 'bad'],
   ['am', '1', 'ok'], ['am', '1,1', 'warn'],
   ['dob', '10', 'ok'], ['dob', '10,1', 'warn'],
-  ['vp', '0,04', 'warn'], ['vp', '0,041', 'bad'], ['am', '2', 'warn'], ['am', '2,1', 'bad'], ['dob', '15', 'warn'], ['dob', '15,1', 'bad'],
+  ['vp', '0,04', 'warn'], ['vp', '0,041', 'bad'], ['am', '2', 'warn'], ['am', '2,1', 'bad'], ['dob', '15,1', 'warn'], ['dob', '19,9', 'warn'], ['dob', '20', 'bad'], ['dob', '20,1', 'bad'],
 ];
 // Tope general de ritmo (aviso ámbar si > 100 ml/h o < 0,1 ml/h):
 // [fármaco, peso, cantidad, volumen, modo, valor, cifra mostrada, aviso de ritmo (null = sin aviso), aviso de dosis]
@@ -40,6 +40,7 @@ const AVISOS_RITMO = [
   ['na', '57', '34,2', '1', 'warn'], ['na', '57', '34,3', '1,003', 'bad'],
   ['na', '70', '21', '0,5', 'info'], ['na', '70', '42', '1', 'warn'],
   ['adr', '70', '52,5', '0,5', 'info'], ['at2', '70', '33,6', '80', 'warn'], ['at2', '70', '33,7', '80,238', 'bad'],
+  ['dob', '70', '16,7', '19,881', 'warn'], ['dob', '70', '16,8', '20', 'bad'],
 ];
 // Peso: [valor, ¿se puede calcular?, ¿aparece aviso de peso alto?]
 const PESOS = [['', false, false], ['0', false, false], ['70', true, false], ['150', true, false],
@@ -167,6 +168,10 @@ function comprobar(ok, texto) { comprobaciones++; if (!ok) fallos.push(texto); }
       await p.focus('#table tbody tr:nth-child(4)'); await p.keyboard.press('Enter');
       comprobar(await p.inputValue('#value') === '0,1' && await cifra() === '12', 'la fila de la tabla no responde al teclado');
       await volver(); await p.fill('#weight', '70'); await elegir('na');
+      // 6c2. La tabla de dobutamina llega a 20 µg/kg/min y esa fila da 16,8 ml/h a 70 kg, en rojo
+      await elegir('dob'); await p.click('#go'); await p.click('#table tbody tr:last-child');
+      comprobar(await p.inputValue('#value') === '20' && await cifra() === '16,8' && await aviso() === 'bad', 'dobutamina: la última fila debería ser 20 µg/kg/min, 16,8 ml/h a 70 kg y en rojo');
+      await volver(); await elegir('na');
       // 6d. Botones y filas con al menos 44 px de alto para el dedo
       await p.click('#go');
       comprobar(await p.$$eval('#back, #table tbody tr, .tabs button', e => e.every(x => x.getBoundingClientRect().height >= 44)), 'hay botones o filas de menos de 44 px de alto');
