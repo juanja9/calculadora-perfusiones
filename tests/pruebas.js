@@ -169,6 +169,20 @@ function comprobar(ok, texto) { comprobaciones++; if (!ok) fallos.push(texto); }
       await p.fill('#value', '0.5');
       comprobar(await p.$eval('#valueErr', e => e.hidden) && await cifra() === '21', 'dosis «0.5»: debería leerse como 0,5 y dar 21 ml/h');
       await volver();
+      // 6f. Con la dilución modificada no se muestra la preparación, solo lo que sigue valiendo; al volver a la de defecto, reaparece
+      for (const id of FARMACOS) {
+        await elegir(id);
+        const prep = () => p.$eval('#prep', e => e.hidden ? '' : e.textContent);
+        const original = await prep();
+        comprobar(/^Preparación (del protocolo|por defecto): /.test(original), `${id}: falta la preparación con la dilución por defecto`);
+        await p.fill('#volume', '75');
+        const esperado = { na: 'Dosis expresada en noradrenalina base: 1 mg de base equivale a 2 mg de bitartrato.', am: 'Usa suero glucosado 5 % (el cloruro reduce su solubilidad).' }[id] || '';
+        const modificada = await prep();
+        comprobar(modificada === esperado, `${id}: con la dilución modificada muestra «${modificada}» y debería mostrar «${esperado}»`);
+        await p.click('#resetDil');
+        comprobar(await prep() === original, `${id}: la preparación no vuelve al recuperar la dilución por defecto`);
+      }
+      await elegir('na');
       // 7. «Cambiar» vuelve a la primera pantalla al primer toque aunque la dirección lleve #calculo
       const q = await ctx.newPage();
       await q.goto(URL_APP + '#calculo'); await q.fill('#weight', '70'); await q.click('#go'); await q.click('#back');

@@ -230,10 +230,12 @@ body.calc .wrap{padding-top:12px;gap:16px}
 // unit: dosis; per: 'kgmin' (·kg·min⁻¹), 'min' (sin peso), 'kgh'
 // factor: unidades de dosis por unidad de "amount" (µg por mg = 1000, ng por mg = 1e6, mg por mg = 1, UI por UI = 1)
 // ownDilution: la dilución por defecto no figura en el protocolo
+// prepMod: lo que sigue valiendo si se cambia la dilución (sin él, la preparación se oculta)
 const DRUGS = [
   {id:'na', name:'Noradrenalina', short:'NA', unit:'µg/kg/min', per:'kgmin', amountUnit:'mg', factor:1000, concUnit:'µg/ml',
    amount:5, volume:50, pres:'Vial 5 mg (base) / 10 ml', diluent:'SSF',
    prep:'5 mg (1 vial de 10 ml) + 40 ml de SSF. Dosis expresada en noradrenalina base: 1 mg de base equivale a 2 mg de bitartrato.',
+   prepMod:'Dosis expresada en noradrenalina base: 1 mg de base equivale a 2 mg de bitartrato.',
    start:0.05, errorAbove:2, rows:[0.05,0.1,0.2,0.3,0.5,0.75,1],
    rowNotes:{0.05:'inicio',0.3:'valorar vasopresina'},
    statusFn:d=> d>1 ? ['bad','Por encima de 1 µg/kg/min: dosis muy alta. Revisa unidades, dilución y estrategia multimodal.'] :
@@ -270,6 +272,7 @@ const DRUGS = [
   {id:'am', name:'Azul de metileno', short:'AM', unit:'mg/kg/h', per:'kgh', amountUnit:'mg', factor:1, concUnit:'mg/ml',
    amount:100, volume:100, ownDilution:true, pres:'Ampolla 50 mg / 10 ml', diluent:'SG 5 %',
    prep:'100 mg (2 ampollas) en 100 ml de suero glucosado 5 % (el cloruro reduce su solubilidad).',
+   prepMod:'Usa suero glucosado 5 % (el cloruro reduce su solubilidad).',
    rows:[0.25,0.5,0.75,1], rowNotes:{},
    statusFn:d=> d>2 ? ['bad','Dosis muy por encima del rango: revisa unidades (mg/kg/h).'] :
                d>1 ? ['warn','Por encima de 1 mg/kg/h, el máximo del rango del protocolo.'] :
@@ -397,7 +400,10 @@ function update(){
   $('band').className = 'band' + (isFinite(c) && !isDefault ? ' mod' : '');
   $('band').innerHTML = `<div class="info"><b>${drug.name}</b><span>${cTxt} · ${wTxt}</span>${tag}</div><button type="button" id="back">Cambiar</button>`;
   $('back').addEventListener('click', ()=>show(1));
-  $('prep').textContent = (drug.ownDilution ? 'Preparación por defecto: ' : 'Preparación del protocolo: ') + drug.prep;
+  // Con la dilución modificada no se muestra la preparación: sus cantidades no corresponden a la concentración calculada
+  const prep = isFinite(c) && !isDefault ? (drug.prepMod || '') : (drug.ownDilution ? 'Preparación por defecto: ' : 'Preparación del protocolo: ') + drug.prep;
+  $('prep').textContent = prep;
+  $('prep').hidden = !prep;
 
   // Resultado
   const v = parse($('value').value);
