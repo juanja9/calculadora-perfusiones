@@ -182,6 +182,42 @@ function comprobar(ok, texto) { comprobaciones++; if (!ok) fallos.push(texto); }
       await p.fill('#value', '0.5');
       comprobar(await p.$eval('#valueErr', e => e.hidden) && await cifra() === '21', 'dosis «0.5»: debería leerse como 0,5 y dar 21 ml/h');
       await volver();
+      // 6g. En la primera pantalla, un dato que no es un número mayor que 0 se marca en su casilla y el botón lo nombra. Vacía no es un error
+      const casilla = id => p.$eval('#' + id, e => ({ mal: e.parentNode.classList.contains('bad') && e.getAttribute('aria-invalid') === 'true', texto: document.getElementById(e.id + 'Err').textContent, valor: e.value }));
+      const salir = () => p.evaluate(() => document.activeElement.blur());
+      for (const [id, bueno, nombre] of [['amount', '5', 'Revisa la cantidad'], ['volume', '50', 'Revisa el volumen'], ['weight', '70', 'Revisa el peso']]) {
+        for (const malo of ['0', '0,0', 'abc', '-70', '70lb']) {
+          await p.fill('#' + id, malo); await salir();
+          const c = await casilla(id), b = await boton();
+          comprobar(c.mal && c.texto === 'Escribe un número mayor que 0.', `${id} «${malo}»: la casilla no se marca`);
+          comprobar(b.bloqueado && b.texto === nombre, `${id} «${malo}»: el botón dice «${b.texto}» y debería decir «${nombre}»`);
+        }
+        await p.fill('#' + id, '0');
+        comprobar(!(await casilla(id)).mal && (await boton()).bloqueado, `${id} «0» mientras se escribe: no debe marcarse, ni dejar calcular`);
+        await p.fill('#' + id, ''); await salir();
+        comprobar(!(await casilla(id)).mal && (await boton()).bloqueado, `${id} vacío: no debe marcarse, ni dejar calcular`);
+        await p.fill('#' + id, bueno); await salir();
+        comprobar(!(await casilla(id)).mal && !(await boton()).bloqueado, `${id} corregido: sigue marcado o bloqueado`);
+      }
+      await p.fill('#weight', '1.070');
+      comprobar((await boton()).texto === 'Revisa el peso', 'peso «1.070»: el botón no pide revisar el peso');
+      await p.fill('#weight', '201');
+      comprobar((await casilla('weight')).mal && (await boton()).texto === 'Peso máximo 200 kg', 'peso 201 kg: falta el borde rojo o cambia el botón');
+      await elegir('vp');
+      comprobar(!(await boton()).bloqueado, 'vasopresina: un peso no válido no debe bloquear');
+      await elegir('na');
+      // 6h. «70kg» se lee como 70 y se quita la unidad repetida, sin avisos mientras se escribe
+      for (const texto of ['70kg', '70 kg', '70 KG', '70,5 kg', '1.070 kg', '210kg']) {
+        await p.fill('#weight', ''); await p.focus('#weight');
+        let marcado = false;
+        for (const t of texto) { await p.keyboard.type(t); if (t.toLowerCase() === 'k') marcado = (await casilla('weight')).texto === 'Escribe un número mayor que 0.'; }
+        const esperado = texto.replace(/\s*kg/i, '');
+        comprobar(!marcado && (await casilla('weight')).valor === esperado, `peso «${texto}»: debería quedar en «${esperado}» sin avisar mientras se escribe`);
+        comprobar((await boton()).bloqueado === ['1.070', '210'].includes(esperado), `peso «${texto}»: bloqueo incorrecto`);
+      }
+      await p.fill('#weight', '70kg'); await p.click('#go'); await p.fill('#value', '0,1');
+      comprobar(await cifra() === '4,2', 'peso «70kg» pegado: 0,1 de noradrenalina debería dar 4,2 ml/h');
+      await volver();
       // 6f. Con la dilución modificada no se muestra la preparación, solo lo que sigue valiendo; al volver a la de defecto, reaparece
       for (const id of FARMACOS) {
         await elegir(id);

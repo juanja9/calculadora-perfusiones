@@ -74,6 +74,7 @@ input:focus{outline:none}
 .werr{color:var(--warn)}
 .werr.max{color:var(--bad)}
 .inp.bad{border-color:var(--bad)}
+.inp.bad:focus-within{outline-color:var(--bad)}
 .ferr{margin:4px 0 0;font-size:13px;font-weight:600;color:var(--bad)}
 .band .tag.ok{background:var(--accent);color:var(--accent-ink)}
 
@@ -175,7 +176,8 @@ body.calc .wrap{padding-top:12px;gap:16px}
       </div>
       <div class="field">
         <label for="volume">Volumen total</label>
-        <div class="inp"><input id="volume" inputmode="decimal" autocomplete="off" aria-describedby="volumeUnit"><span id="volumeUnit">ml</span></div>
+        <div class="inp"><input id="volume" inputmode="decimal" autocomplete="off" aria-describedby="volumeUnit volumeErr"><span id="volumeUnit">ml</span></div>
+        <p class="ferr" id="volumeErr" role="alert" hidden></p>
       </div>
     </div>
     <div class="conc" id="conc"></div>
@@ -367,20 +369,43 @@ function setMode(m, keep){
   update();
 }
 
-const FIELD_MSG = {amount:'Revisa la cantidad indicada', weight:'Revisa el peso indicado', value:null};
-function checkMiles(){
-  ['amount','weight','value'].forEach(id=>{
-    const el=$(id), bad=hasMiles(el.value);
-    const what = FIELD_MSG[id] || (mode==='dose' ? 'Revisa la dosis indicada' : 'Revisa la velocidad indicada');
+const CAMPOS = {amount:'Revisa la cantidad', volume:'Revisa el volumen', weight:'Revisa el peso'};
+// Lo que se está escribiendo puede no estar acabado: «0» de «0,5» o «70 k» de «70 kg». No se marca hasta salir de la casilla.
+const A_MEDIAS = {amount:/^0*[.,]?0*$/, volume:/^0*[.,]?0*$/, weight:/^0*[.,]?0*$|^[\d.,]+\s*k$/i};
+// Marca las casillas con un dato que no vale y devuelve el texto del botón para la primera que falla. Vacía no es un error.
+function checkFields(saliendo){
+  let revisa = '';
+  ['amount','volume','weight','value'].forEach(id=>{
+    const el=$(id), t=el.value.trim();
+    let msg = '';
+    if(id!=='volume' && hasMiles(t)){
+      const what = id==='value' ? (mode==='dose' ? 'Revisa la dosis' : 'Revisa la velocidad') : CAMPOS[id];
+      msg = `${what} ${id==='weight' ? 'indicado' : 'indicada'}: sin punto de miles (1000) y con coma para los decimales (1,5).`;
+    } else if(id!=='value' && t!=='' && !((id==='volume' ? parseVol : parse)(t)>0)){
+      const escribiendo = document.activeElement===el && saliendo!==id;
+      if(!(escribiendo && A_MEDIAS[id].test(t))) msg = 'Escribe un número mayor que 0.';
+    }
+    if(id==='weight' && !needsWeight()) msg = '';
+    const bad = !!msg || (id==='weight' && needsWeight() && parse(t)>MAX_KG);
     el.parentNode.classList.toggle('bad', bad);
     el.setAttribute('aria-invalid', bad ? 'true' : 'false');
-    $(id+'Err').hidden = !bad;
-    $(id+'Err').textContent = bad ? `${what}: sin punto de miles (1000) y con coma para los decimales (1,5).` : '';
+    const err=$(id+'Err');
+    err.hidden = !msg;
+    if(err.textContent!==msg) err.textContent = msg;
+    if(msg && !revisa) revisa = CAMPOS[id] || '';
   });
+  return revisa;
+}
+// Casillas de la primera pantalla y texto del botón
+function updateFields(saliendo){
+  const revisa = checkFields(saliendo), c = conc(), kg = parse($('weight').value);
+  const ready = isFinite(c) && weightOk(kg);
+  $('go').disabled = !ready;
+  $('go').textContent = ready ? 'Calcular' : revisa || (!isFinite(c) ? 'Completa la dilución' : kg>MAX_KG ? 'Peso máximo 200 kg' : 'Introduce el peso');
 }
 
 function update(){
-  checkMiles();
+  updateFields();
   const c = conc(), dc = defaultConc(drug);
   const kg = parse($('weight').value);
   values[drug.id+'|'+mode] = $('value').value;
@@ -395,13 +420,10 @@ function update(){
   $('conc').className = 'conc' + (isFinite(c) && !isDefault ? ' mod' : '');
   $('conc').innerHTML = `Concentración <b>${cTxt}</b>` + (isFinite(c) && !isDefault ? ` <span class="tag mod">Dilución modificada</span><button type="button" class="linkbtn" id="resetDil">${drug.ownDilution ? 'Volver a la dilución por defecto' : 'Volver a la del protocolo'}</button>` : '');
   const rb = $('resetDil'); if(rb) rb.addEventListener('click',()=>{ $('amount').value=fmtIn(drug.amount); $('volume').value=fmtIn(drug.volume); update(); });
-  const ready = isFinite(c) && wOk0;
   const heavy = needsWeight() && kg>WARN_KG;
   $('wErr').hidden = !heavy;
   $('wErr').classList.toggle('max', kg>MAX_KG);
   $('wErr').textContent = kg>MAX_KG ? '· máximo 200 kg' : '· > 150 kg: confirma que es el peso real';
-  $('go').disabled = !ready;
-  $('go').textContent = ready ? 'Calcular' : (!isFinite(c) ? 'Completa la dilución' : kg>MAX_KG ? 'Peso máximo 200 kg' : 'Introduce el peso');
   $('band').className = 'band' + (isFinite(c) && !isDefault ? ' mod' : '');
   $('band').innerHTML = `<div class="info"><b>${drug.name}</b><span>${cTxt} · ${wTxt}</span>${tag}</div><button type="button" id="back">Cambiar</button>`;
   $('back').addEventListener('click', ()=>show(1));
@@ -510,7 +532,11 @@ window.addEventListener('popstate', e=>{ show(e.state && e.state.s===2 && !$('go
 // Si la página se abre o recarga con #calculo, se empieza siempre en la primera pantalla
 try{ if(location.hash==='#calculo' || history.state) history.replaceState(null,'',location.pathname+location.search); }catch(e){}
 $('go').addEventListener('click', ()=>{ if(!$('go').disabled) show(2); });
+// La casilla del peso ya lleva «kg» al lado: si también se escribe, se acepta y se quita para no repetirla
+$('weight').addEventListener('input',e=>{ if(/^\s*[\d.,]+\s*kg$/i.test(e.target.value.trimEnd())) e.target.value = e.target.value.replace(/\s*kg\s*$/i,'').trim(); });
 ['amount','volume','weight','value'].forEach(id=>$(id).addEventListener('input',update));
+// Al salir solo se revisan las casillas: redibujar el resto haría perder el toque en «Volver a la del protocolo»
+['amount','volume','weight'].forEach(id=>$(id).addEventListener('blur',()=>updateFields(id)));
 // Intro en la dilución o el peso equivale a pulsar «Calcular»
 ['amount','volume','weight'].forEach(id=>$(id).addEventListener('keydown',e=>{ if(e.key==='Enter') $('go').click(); }));
 $('m-dose').addEventListener('click',()=>setMode('dose'));
