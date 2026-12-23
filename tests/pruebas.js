@@ -79,6 +79,10 @@ function comprobar(ok, texto) { comprobaciones++; if (!ok) fallos.push(texto); }
     await p.fill('#weight', '70'); await p.click('#go');
     comprobar(await p.inputValue('#value') === '', `${tema}: la dosis no empieza vacía`);
     comprobar(await p.$('#result .big') === null, `${tema}: se muestra un resultado sin haber escrito la dosis`);
+    comprobar(await p.$eval('#result', e => e.textContent) === 'Escribe la dosis o elige una de la tabla.', `${tema}: el hueco vacío no dice que falta la dosis`);
+    await p.click('#m-rate');
+    comprobar(await p.$eval('#result', e => e.textContent) === 'Escribe la velocidad de la bomba.', `${tema}: el hueco vacío no dice que falta la velocidad`);
+    await p.click('#m-dose');
     await volver();
 
     // 2. Valores de referencia a 70 kg, sin desplazamiento horizontal
@@ -87,6 +91,8 @@ function comprobar(ok, texto) { comprobaciones++; if (!ok) fallos.push(texto); }
       await elegir(id);
       comprobar(await desborde() <= 0, `${tema} ${id}: desplazamiento horizontal en la primera pantalla`);
       await p.click('#go'); await p.click('#m-dose'); await p.fill('#value', dosis);
+      comprobar(await p.$$eval('#table tbody tr', e => e.every(x => getComputedStyle(x.lastElementChild, '::after').width === '7px')), `${tema} ${id}: hay filas de la tabla sin flecha`);
+      comprobar(await p.$eval('.tablewrap', e => e.scrollWidth <= e.clientWidth), `${tema} ${id}: la tabla se desplaza en horizontal`);
       const r = await cifra();
       comprobar(r === esperado, `${tema} ${id}: ${dosis} a 70 kg da ${r} ml/h y debería dar ${esperado}`);
       comprobar(await desborde() <= 0, `${tema} ${id}: desplazamiento horizontal en la pantalla de resultado`);

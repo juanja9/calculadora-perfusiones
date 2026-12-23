@@ -113,6 +113,9 @@ tbody tr:last-child td{border-bottom:0}
 thead th .u{text-transform:none;letter-spacing:0}
 td .note{font-size:13px;color:var(--muted);font-weight:500;margin-left:6px}
 tbody tr[data-d]{cursor:pointer}
+/* Flecha al final de cada fila: indica que al tocarla se usa esa dosis */
+table.pulsable :is(th,td):last-child{padding-right:30px;position:relative}
+tbody tr[data-d] td:last-child::after{content:"";position:absolute;right:12px;top:50%;width:7px;height:7px;border:solid var(--accent);border-width:2px 2px 0 0;transform:translateY(-50%) rotate(45deg)}
 tbody tr[data-d]:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
 tbody tr[data-d]:active td{background:var(--surface)}
 @media (hover:hover){tbody tr[data-d]:not(.cur):hover td{background:var(--surface)}}
@@ -197,9 +200,8 @@ body.calc .wrap{padding-top:12px;gap:16px}
 
   <div class="screen" id="s2" hidden>
   <div class="band" id="band"></div>
-  <section aria-labelledby="l-mode">
-    <div class="label" id="l-mode">Cálculo</div>
-    <div class="tabs" role="group" aria-labelledby="l-mode">
+  <section aria-label="Cálculo">
+    <div class="tabs" role="group" aria-label="Tipo de cálculo">
       <button id="m-dose" aria-pressed="true">Dosis → ml/h</button>
       <button id="m-rate" aria-pressed="false">ml/h → dosis</button>
     </div>
@@ -437,9 +439,10 @@ function update(){
   const wOk = weightOk(kg);
   const res = $('result');
   if(!isFinite(c) || !wOk || !(v>0)){
-    const miss = !isFinite(c) ? 'la dilución' : !wOk ? (kg>MAX_KG ? 'un peso válido (máximo 200 kg)' : 'el peso') : (mode==='dose'?'la dosis':'la velocidad');
+    const falta = !isFinite(c) ? 'Falta la dilución para calcular.' : !wOk ? `Falta ${kg>MAX_KG ? 'un peso válido (máximo 200 kg)' : 'el peso'} para calcular.`
+      : mode==='dose' ? 'Escribe la dosis o elige una de la tabla.' : 'Escribe la velocidad de la bomba.';
     $('valueMsg').innerHTML = '';
-    res.innerHTML = `<div class="empty">Falta ${miss} para calcular.</div>`;
+    res.innerHTML = `<div class="empty">${falta}</div>`;
   } else {
     let rate, dose;
     if(mode==='dose'){ dose=v; rate=doseToRate(v,kg,c); } else { rate=v; dose=rateToDose(v,kg,c); }
@@ -500,6 +503,7 @@ function mathLine(dose, rate, kg, c){
 function renderTable(c, kg, wOk){
   const t = $('table');
   $('tabHint').textContent = needsWeight() ? (wOk ? fmt(kg,1)+' kg · '+(isFinite(c)?fmt(c,3)+' '+drug.concUnit:'') : '') : (isFinite(c)?fmt(c,3)+' '+drug.concUnit:'');
+  t.classList.toggle('pulsable', isFinite(c) && wOk);
   if(!isFinite(c) || !wOk){ t.innerHTML = '<tbody><tr><td>Completa la dilución y el peso (máximo 200 kg).</td></tr></tbody>'; return; }
   const cur = parse($('value').value);
   const curDose = mode==='dose' ? cur : rateToDose(cur,kg,c);
