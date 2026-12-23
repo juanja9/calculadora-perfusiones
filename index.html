@@ -61,7 +61,7 @@ section{display:flex;flex-direction:column;gap:10px}
 .inp{display:flex;align-items:stretch;border:2px solid var(--rule);background:var(--surface)}
 .inp input{flex:1;min-width:0;border:0;background:transparent;color:var(--fg);font:inherit;font-size:20px;font-weight:600;padding:10px 10px;font-variant-numeric:tabular-nums}
 .inp span{display:flex;align-items:center;padding:0 10px;font-size:13px;color:var(--muted);font-weight:600;white-space:nowrap}
-.inp:focus-within{outline:3px solid var(--accent);outline-offset:1px}
+.inp:focus-within{outline:3px solid var(--accent);outline-offset:1px;position:relative;z-index:1}
 input:focus{outline:none}
 .conc{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:14px;padding:10px 12px;background:var(--surface);border-left:0}
 .conc.mod{background:var(--warn-bg);color:var(--warn)}
@@ -71,8 +71,10 @@ input:focus{outline:none}
 .tag.mod{background:var(--warn-bg);color:var(--warn)}
 .linkbtn{appearance:none;border:0;background:none;color:var(--accent);font:inherit;font-size:14px;font-weight:600;text-decoration:underline;padding:0;cursor:pointer}
 .prep{font-size:13px;color:var(--muted);margin:0}
-.werr{color:var(--bad)}
+.werr{color:var(--warn)}
+.werr.max{color:var(--bad)}
 .inp.bad{border-color:var(--bad)}
+.inp.bad:focus-within{outline-color:var(--bad)}
 .ferr{margin:4px 0 0;font-size:13px;font-weight:600;color:var(--bad)}
 .band .tag.ok{background:var(--accent);color:var(--accent-ink)}
 
@@ -95,7 +97,9 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px;position
 .status.warn{background:var(--warn-bg);color:var(--warn)}
 .status.bad{background:var(--bad-bg);color:var(--bad)}
 .status.info{background:var(--surface);color:var(--fg)}
-.status.ritmo{border-top:0;border-bottom:2px solid var(--rule)}
+/* Aviso pegado a la casilla que lo provoca */
+.pegado{margin-top:-4px}
+.pegado .status{border:2px solid var(--rule);border-top:0}
 .math{padding:10px 14px;font-size:13px;color:var(--muted);border-top:1px solid var(--hair);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .empty{padding:16px 14px;color:var(--muted);font-size:15px}
 
@@ -172,7 +176,8 @@ body.calc .wrap{padding-top:12px;gap:16px}
       </div>
       <div class="field">
         <label for="volume">Volumen total</label>
-        <div class="inp"><input id="volume" inputmode="decimal" autocomplete="off" aria-describedby="volumeUnit"><span id="volumeUnit">ml</span></div>
+        <div class="inp"><input id="volume" inputmode="decimal" autocomplete="off" aria-describedby="volumeUnit volumeErr"><span id="volumeUnit">ml</span></div>
+        <p class="ferr" id="volumeErr" role="alert" hidden></p>
       </div>
     </div>
     <div class="conc" id="conc"></div>
@@ -200,7 +205,8 @@ body.calc .wrap{padding-top:12px;gap:16px}
     </div>
     <div class="field">
       <label for="value" id="valueLabel">Dosis</label>
-      <div class="inp"><input id="value" inputmode="decimal" autocomplete="off" aria-describedby="valueUnit valueErr"><span id="valueUnit"></span></div>
+      <div class="inp"><input id="value" inputmode="decimal" autocomplete="off" aria-describedby="valueUnit valueMsg valueErr"><span id="valueUnit"></span></div>
+      <div class="pegado" id="valueMsg" aria-live="polite"></div>
       <p class="ferr" id="valueErr" role="alert" hidden></p>
     </div>
   </section>
@@ -230,10 +236,12 @@ body.calc .wrap{padding-top:12px;gap:16px}
 // unit: dosis; per: 'kgmin' (·kg·min⁻¹), 'min' (sin peso), 'kgh'
 // factor: unidades de dosis por unidad de "amount" (µg por mg = 1000, ng por mg = 1e6, mg por mg = 1, UI por UI = 1)
 // ownDilution: la dilución por defecto no figura en el protocolo
+// prepMod: lo que sigue valiendo si se cambia la dilución (sin él, la preparación se oculta)
 const DRUGS = [
   {id:'na', name:'Noradrenalina', short:'NA', unit:'µg/kg/min', per:'kgmin', amountUnit:'mg', factor:1000, concUnit:'µg/ml',
    amount:5, volume:50, pres:'Vial 5 mg (base) / 10 ml', diluent:'SSF',
    prep:'5 mg (1 vial de 10 ml) + 40 ml de SSF. Dosis expresada en noradrenalina base: 1 mg de base equivale a 2 mg de bitartrato.',
+   prepMod:'Dosis expresada en noradrenalina base: 1 mg de base equivale a 2 mg de bitartrato.',
    start:0.05, errorAbove:2, rows:[0.05,0.1,0.2,0.3,0.5,0.75,1],
    rowNotes:{0.05:'inicio',0.3:'valorar vasopresina'},
    statusFn:d=> d>1 ? ['bad','Por encima de 1 µg/kg/min: dosis muy alta. Revisa unidades, dilución y estrategia multimodal.'] :
@@ -270,6 +278,7 @@ const DRUGS = [
   {id:'am', name:'Azul de metileno', short:'AM', unit:'mg/kg/h', per:'kgh', amountUnit:'mg', factor:1, concUnit:'mg/ml',
    amount:100, volume:100, ownDilution:true, pres:'Ampolla 50 mg / 10 ml', diluent:'SG 5 %',
    prep:'100 mg (2 ampollas) en 100 ml de suero glucosado 5 % (el cloruro reduce su solubilidad).',
+   prepMod:'Usa suero glucosado 5 % (el cloruro reduce su solubilidad).',
    rows:[0.25,0.5,0.75,1], rowNotes:{},
    statusFn:d=> d>2 ? ['bad','Dosis muy por encima del rango: revisa unidades (mg/kg/h).'] :
                d>1 ? ['warn','Por encima de 1 mg/kg/h, el máximo del rango del protocolo.'] :
@@ -360,20 +369,43 @@ function setMode(m, keep){
   update();
 }
 
-const FIELD_MSG = {amount:'Revisa la cantidad indicada', weight:'Revisa el peso indicado', value:null};
-function checkMiles(){
-  ['amount','weight','value'].forEach(id=>{
-    const el=$(id), bad=hasMiles(el.value);
-    const what = FIELD_MSG[id] || (mode==='dose' ? 'Revisa la dosis indicada' : 'Revisa la velocidad indicada');
+const CAMPOS = {amount:'Revisa la cantidad', volume:'Revisa el volumen', weight:'Revisa el peso'};
+// Lo que se está escribiendo puede no estar acabado: «0» de «0,5» o «70 k» de «70 kg». No se marca hasta salir de la casilla.
+const A_MEDIAS = {amount:/^0*[.,]?0*$/, volume:/^0*[.,]?0*$/, weight:/^0*[.,]?0*$|^[\d.,]+\s*k$/i};
+// Marca las casillas con un dato que no vale y devuelve el texto del botón para la primera que falla. Vacía no es un error.
+function checkFields(saliendo){
+  let revisa = '';
+  ['amount','volume','weight','value'].forEach(id=>{
+    const el=$(id), t=el.value.trim();
+    let msg = '';
+    if(id!=='volume' && hasMiles(t)){
+      const what = id==='value' ? (mode==='dose' ? 'Revisa la dosis' : 'Revisa la velocidad') : CAMPOS[id];
+      msg = `${what} ${id==='weight' ? 'indicado' : 'indicada'}: sin punto de miles (1000) y con coma para los decimales (1,5).`;
+    } else if(id!=='value' && t!=='' && !((id==='volume' ? parseVol : parse)(t)>0)){
+      const escribiendo = document.activeElement===el && saliendo!==id;
+      if(!(escribiendo && A_MEDIAS[id].test(t))) msg = 'Escribe un número mayor que 0.';
+    }
+    if(id==='weight' && !needsWeight()) msg = '';
+    const bad = !!msg || (id==='weight' && needsWeight() && parse(t)>MAX_KG);
     el.parentNode.classList.toggle('bad', bad);
     el.setAttribute('aria-invalid', bad ? 'true' : 'false');
-    $(id+'Err').hidden = !bad;
-    $(id+'Err').textContent = bad ? `${what}: sin punto de miles (1000) y con coma para los decimales (1,5).` : '';
+    const err=$(id+'Err');
+    err.hidden = !msg;
+    if(err.textContent!==msg) err.textContent = msg;
+    if(msg && !revisa) revisa = CAMPOS[id] || '';
   });
+  return revisa;
+}
+// Casillas de la primera pantalla y texto del botón
+function updateFields(saliendo){
+  const revisa = checkFields(saliendo), c = conc(), kg = parse($('weight').value);
+  const ready = isFinite(c) && weightOk(kg);
+  $('go').disabled = !ready;
+  $('go').textContent = ready ? 'Calcular' : revisa || (!isFinite(c) ? 'Completa la dilución' : kg>MAX_KG ? 'Peso máximo 200 kg' : 'Introduce el peso');
 }
 
 function update(){
-  checkMiles();
+  updateFields();
   const c = conc(), dc = defaultConc(drug);
   const kg = parse($('weight').value);
   values[drug.id+'|'+mode] = $('value').value;
@@ -388,16 +420,17 @@ function update(){
   $('conc').className = 'conc' + (isFinite(c) && !isDefault ? ' mod' : '');
   $('conc').innerHTML = `Concentración <b>${cTxt}</b>` + (isFinite(c) && !isDefault ? ` <span class="tag mod">Dilución modificada</span><button type="button" class="linkbtn" id="resetDil">${drug.ownDilution ? 'Volver a la dilución por defecto' : 'Volver a la del protocolo'}</button>` : '');
   const rb = $('resetDil'); if(rb) rb.addEventListener('click',()=>{ $('amount').value=fmtIn(drug.amount); $('volume').value=fmtIn(drug.volume); update(); });
-  const ready = isFinite(c) && wOk0;
   const heavy = needsWeight() && kg>WARN_KG;
   $('wErr').hidden = !heavy;
+  $('wErr').classList.toggle('max', kg>MAX_KG);
   $('wErr').textContent = kg>MAX_KG ? '· máximo 200 kg' : '· > 150 kg: confirma que es el peso real';
-  $('go').disabled = !ready;
-  $('go').textContent = ready ? 'Calcular' : (!isFinite(c) ? 'Completa la dilución' : kg>MAX_KG ? 'Peso máximo 200 kg' : 'Introduce el peso');
   $('band').className = 'band' + (isFinite(c) && !isDefault ? ' mod' : '');
   $('band').innerHTML = `<div class="info"><b>${drug.name}</b><span>${cTxt} · ${wTxt}</span>${tag}</div><button type="button" id="back">Cambiar</button>`;
   $('back').addEventListener('click', ()=>show(1));
-  $('prep').textContent = (drug.ownDilution ? 'Preparación por defecto: ' : 'Preparación del protocolo: ') + drug.prep;
+  // Con la dilución modificada no se muestra la preparación: sus cantidades no corresponden a la concentración calculada
+  const prep = isFinite(c) && !isDefault ? (drug.prepMod || '') : (drug.ownDilution ? 'Preparación por defecto: ' : 'Preparación del protocolo: ') + drug.prep;
+  $('prep').textContent = prep;
+  $('prep').hidden = !prep;
 
   // Resultado
   const v = parse($('value').value);
@@ -405,6 +438,7 @@ function update(){
   const res = $('result');
   if(!isFinite(c) || !wOk || !(v>0)){
     const miss = !isFinite(c) ? 'la dilución' : !wOk ? (kg>MAX_KG ? 'un peso válido (máximo 200 kg)' : 'el peso') : (mode==='dose'?'la dosis':'la velocidad');
+    $('valueMsg').innerHTML = '';
     res.innerHTML = `<div class="empty">Falta ${miss} para calcular.</div>`;
   } else {
     let rate, dose;
@@ -419,8 +453,14 @@ function update(){
     const head = mode==='dose'
       ? `<span class="k">Programar la bomba a</span><div class="big">${rateTxt}<small>ml/h</small></div>`
       : `<span class="k">El paciente recibe</span><div class="big">${fmt(dose,3)}<small>${drug.unit}</small></div>`;
-    res.innerHTML = `${rs ? `<div class="status ${rs[0]} ritmo">${rs[1]}</div>` : ''}<div class="main">${head}</div>
-      <div class="status ${st} dosis">${msg}</div>${heavy ? `<div class="status bad">Peso de ${fmt(kg,1)} kg: confirma que es el peso real del paciente.</div>` : ''}
+    // Cada aviso va junto al dato que lo provoca: el de lo que se escribe, pegado a su casilla; el resto, bajo el número.
+    // Los mensajes de dosis sin aviso (neutro o verde) se quedan bajo el número para no bajarlo en el uso normal.
+    const box = (sev, tipo, txt) => `<div class="status ${sev} ${tipo}">${txt}</div>`;
+    const mDosis = box(st, 'dosis', msg), mRitmo = rs ? box(rs[0], 'ritmo', rs[1]) : '';
+    const mPeso = heavy ? box('warn', 'peso', `Peso de ${fmt(kg,1)} kg: confirma que es el peso real del paciente.`) : '';
+    const dosisArriba = mode==='dose' && (st==='warn' || st==='bad');
+    $('valueMsg').innerHTML = mode==='dose' ? (dosisArriba ? mDosis : '') : mRitmo;
+    res.innerHTML = `<div class="main">${head}</div>${dosisArriba ? '' : mDosis}${mode==='dose' ? mRitmo : ''}${mPeso}
       <div class="math">${mathLine(dose, rate, kg, c)}</div>`;
     animateResult(res);
   }
@@ -430,18 +470,18 @@ function update(){
 
 // Microanimaciones: resalta el número cuando cambia y hace entrar el aviso cuando cambia de nivel.
 // Se recuerda el último valor aunque el campo quede vacío un momento al teclear.
-let lastNum = null, lastSev = [];
+let lastNum = null, lastSev = {};
 function animateResult(res){
   const num = res.querySelector('.big').textContent;
   if(lastNum!==null && num!==lastNum) res.querySelector('.main').classList.add('flash');
   lastNum = num;
-  const sts = res.querySelectorAll('.status');
-  sts.forEach((s,i)=>{
+  ['dosis','ritmo','peso'].forEach(tipo=>{
+    const s = document.querySelector('.status.'+tipo);
+    if(!s){ delete lastSev[tipo]; return; }
     const sev = s.classList[1];
-    if(sev!==lastSev[i] && (lastSev[i]!==undefined || sev!=='ok')) s.classList.add('enter');
-    lastSev[i] = sev;
+    if(sev!==lastSev[tipo] && (lastSev[tipo]!==undefined || sev!=='ok')) s.classList.add('enter');
+    lastSev[tipo] = sev;
   });
-  lastSev.length = sts.length;
 }
 
 function mathLine(dose, rate, kg, c){
@@ -492,7 +532,11 @@ window.addEventListener('popstate', e=>{ show(e.state && e.state.s===2 && !$('go
 // Si la página se abre o recarga con #calculo, se empieza siempre en la primera pantalla
 try{ if(location.hash==='#calculo' || history.state) history.replaceState(null,'',location.pathname+location.search); }catch(e){}
 $('go').addEventListener('click', ()=>{ if(!$('go').disabled) show(2); });
+// La casilla del peso ya lleva «kg» al lado: si también se escribe, se acepta y se quita para no repetirla
+$('weight').addEventListener('input',e=>{ if(/^\s*[\d.,]+\s*kg$/i.test(e.target.value.trimEnd())) e.target.value = e.target.value.replace(/\s*kg\s*$/i,'').trim(); });
 ['amount','volume','weight','value'].forEach(id=>$(id).addEventListener('input',update));
+// Al salir solo se revisan las casillas: redibujar el resto haría perder el toque en «Volver a la del protocolo»
+['amount','volume','weight'].forEach(id=>$(id).addEventListener('blur',()=>updateFields(id)));
 // Intro en la dilución o el peso equivale a pulsar «Calcular»
 ['amount','volume','weight'].forEach(id=>$(id).addEventListener('keydown',e=>{ if(e.key==='Enter') $('go').click(); }));
 $('m-dose').addEventListener('click',()=>setMode('dose'));

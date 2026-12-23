@@ -22,7 +22,7 @@ const AVISOS_DOSIS = [
   ['dob', '10', 'ok'], ['dob', '10,1', 'warn'],
   ['vp', '0,04', 'warn'], ['vp', '0,041', 'bad'], ['am', '2', 'warn'], ['am', '2,1', 'bad'], ['dob', '15', 'warn'], ['dob', '15,1', 'bad'],
 ];
-// Tope general de ritmo (aviso ámbar encima del número si > 100 ml/h o < 0,1 ml/h):
+// Tope general de ritmo (aviso ámbar si > 100 ml/h o < 0,1 ml/h):
 // [fármaco, peso, cantidad, volumen, modo, valor, cifra mostrada, aviso de ritmo (null = sin aviso), aviso de dosis]
 const TOPE_RITMO = [
   ['na', '70', null, null, 'dose', '2,38', '99,96', null, 'bad'],
@@ -64,8 +64,8 @@ function comprobar(ok, texto) { comprobaciones++; if (!ok) fallos.push(texto); }
     const volver = async () => { await p.click('#back'); await p.waitForFunction(() => !document.getElementById('s1').hidden); };
     const boton = () => p.$eval('#go', e => ({ texto: e.textContent, bloqueado: e.disabled }));
     const desborde = () => p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    const aviso = () => p.$eval('#result .status.dosis', e => e.className.replace(/\b(status|enter|dosis)\b/g, '').trim());
-    const avisoRitmo = () => p.$eval('#result', e => { const r = e.querySelector('.status.ritmo'); return r ? r.className.replace(/\b(status|enter|ritmo)\b/g, '').trim() : null; });
+    const aviso = () => p.$eval('.status.dosis', e => e.className.replace(/\b(status|enter|dosis)\b/g, '').trim());
+    const avisoRitmo = () => p.$eval('#s2', e => { const r = e.querySelector('.status.ritmo'); return r ? r.className.replace(/\b(status|enter|ritmo)\b/g, '').trim() : null; });
     const cifra = () => p.$eval('#result .big', e => e.firstChild.textContent.trim());
 
     // 1. El peso empieza vacío y bloquea el cálculo, salvo en vasopresina
@@ -110,18 +110,30 @@ function comprobar(ok, texto) { comprobaciones++; if (!ok) fallos.push(texto); }
         comprobar(a === esperado, `${id} ${kg || '-'} kg ${ritmo} ml/h: aviso «${a}» y debería ser «${esperado}»`);
         await p.click('#m-dose'); await volver();
       }
-      // 4b. Tope general de ritmo, con el aviso encima del número
+      // 4b. Tope general de ritmo, con cada aviso junto al dato que lo provoca
       for (const [id, kg, cant, vol, modo, valor, muestra, esperadoR, esperadoD] of TOPE_RITMO) {
         await elegir(id); if (kg) await p.fill('#weight', kg);
         if (cant) { await p.fill('#amount', cant); await p.fill('#volume', vol); }
         await p.click('#go'); await p.click(modo === 'dose' ? '#m-dose' : '#m-rate'); await p.fill('#value', valor);
         const c = (await cifra()).replace(/\s/g, ' '), r = await avisoRitmo(), d = await aviso();
-        const encima = await p.$eval('#result', e => { const r = e.querySelector('.status.ritmo'); return !r || r.compareDocumentPosition(e.querySelector('.main')) & Node.DOCUMENT_POSITION_FOLLOWING; });
+        // Pegado a la casilla: el ritmo en «ml/h → dosis» y los avisos ámbar o rojos de dosis en «Dosis → ml/h». El resto, bajo el número
+        const sitio = tipo => p.$eval('#s2', (e, t) => {
+          const s = e.querySelector('.status.' + t);
+          if (!s) return null;
+          if (s.closest('#valueMsg')) return 'casilla';
+          return s.compareDocumentPosition(e.querySelector('#result .main')) & Node.DOCUMENT_POSITION_PRECEDING ? 'bajo el número' : 'encima del número';
+        }, tipo);
+        const sitioR = await sitio('ritmo'), sitioD = await sitio('dosis');
+        const debeR = esperadoR === null ? null : modo === 'rate' ? 'casilla' : 'bajo el número';
+        const debeD = modo === 'dose' && ['warn', 'bad'].includes(esperadoD) ? 'casilla' : 'bajo el número';
         const caso = `${id} ${kg || '-'} kg ${valor} (${modo})`;
         comprobar(c === muestra, `${caso}: muestra ${c} y debería mostrar ${muestra}`);
         comprobar(r === esperadoR, `${caso}: aviso de ritmo «${r}» y debería ser «${esperadoR}»`);
         comprobar(d === esperadoD, `${caso}: aviso de dosis «${d}» y debería ser «${esperadoD}»`);
-        comprobar(!!encima, `${caso}: el aviso de ritmo no está encima del número`);
+        comprobar(sitioR === debeR, `${caso}: el aviso de ritmo está en «${sitioR}» y debería estar en «${debeR}»`);
+        comprobar(sitioD === debeD, `${caso}: el aviso de dosis está en «${sitioD}» y debería estar en «${debeD}»`);
+        await p.fill('#value', '');
+        comprobar(await p.$('#s2 .status') === null, `${caso}: queda un aviso al borrar el valor`);
         await p.click('#m-dose'); await volver();
         if (cant) { await elegir('na'); await elegir(id); }
       }
@@ -132,10 +144,11 @@ function comprobar(ok, texto) { comprobaciones++; if (!ok) fallos.push(texto); }
         await p.fill('#weight', kg);
         comprobar((await boton()).bloqueado === !calcula, `peso «${kg}»: ${calcula ? 'debería dejar calcular' : 'debería bloquear'}`);
         comprobar(await p.$eval('#wErr', e => !e.hidden) === avisa, `peso «${kg}»: aviso de peso alto incorrecto`);
+        if (avisa) comprobar(await p.$eval('#wErr', e => e.classList.contains('max')) === (Number(kg) > 200), `peso «${kg}»: el aviso debe ser ámbar hasta 200 kg y rojo por encima`);
       }
-      // 6. Con más de 150 kg el resultado lleva un aviso rojo de peso
-      await p.fill('#weight', '160'); await p.click('#go');
-      comprobar(await p.$$eval('#result .status.bad', e => e.some(x => x.textContent.includes('Peso de 160 kg'))), 'peso 160 kg: falta el aviso rojo en el resultado');
+      // 6. Con más de 150 kg el resultado lleva un aviso ámbar de peso
+      await p.fill('#weight', '160'); await p.click('#go'); await p.fill('#value', '0,1');
+      comprobar(await p.$$eval('#result .status.warn', e => e.some(x => x.textContent.includes('Peso de 160 kg'))), 'peso 160 kg: falta el aviso ámbar en el resultado');
       await volver(); await p.fill('#weight', '70');
       // 6b. Al cambiar de fármaco se vuelve a «Dosis → ml/h»; si solo se cambia el peso, el modo se conserva
       await elegir('na'); await p.click('#go'); await p.click('#m-rate'); await volver();
@@ -169,6 +182,56 @@ function comprobar(ok, texto) { comprobaciones++; if (!ok) fallos.push(texto); }
       await p.fill('#value', '0.5');
       comprobar(await p.$eval('#valueErr', e => e.hidden) && await cifra() === '21', 'dosis «0.5»: debería leerse como 0,5 y dar 21 ml/h');
       await volver();
+      // 6g. En la primera pantalla, un dato que no es un número mayor que 0 se marca en su casilla y el botón lo nombra. Vacía no es un error
+      const casilla = id => p.$eval('#' + id, e => ({ mal: e.parentNode.classList.contains('bad') && e.getAttribute('aria-invalid') === 'true', texto: document.getElementById(e.id + 'Err').textContent, valor: e.value }));
+      const salir = () => p.evaluate(() => document.activeElement.blur());
+      for (const [id, bueno, nombre] of [['amount', '5', 'Revisa la cantidad'], ['volume', '50', 'Revisa el volumen'], ['weight', '70', 'Revisa el peso']]) {
+        for (const malo of ['0', '0,0', 'abc', '-70', '70lb']) {
+          await p.fill('#' + id, malo); await salir();
+          const c = await casilla(id), b = await boton();
+          comprobar(c.mal && c.texto === 'Escribe un número mayor que 0.', `${id} «${malo}»: la casilla no se marca`);
+          comprobar(b.bloqueado && b.texto === nombre, `${id} «${malo}»: el botón dice «${b.texto}» y debería decir «${nombre}»`);
+        }
+        await p.fill('#' + id, '0');
+        comprobar(!(await casilla(id)).mal && (await boton()).bloqueado, `${id} «0» mientras se escribe: no debe marcarse, ni dejar calcular`);
+        await p.fill('#' + id, ''); await salir();
+        comprobar(!(await casilla(id)).mal && (await boton()).bloqueado, `${id} vacío: no debe marcarse, ni dejar calcular`);
+        await p.fill('#' + id, bueno); await salir();
+        comprobar(!(await casilla(id)).mal && !(await boton()).bloqueado, `${id} corregido: sigue marcado o bloqueado`);
+      }
+      await p.fill('#weight', '1.070');
+      comprobar((await boton()).texto === 'Revisa el peso', 'peso «1.070»: el botón no pide revisar el peso');
+      await p.fill('#weight', '201');
+      comprobar((await casilla('weight')).mal && (await boton()).texto === 'Peso máximo 200 kg', 'peso 201 kg: falta el borde rojo o cambia el botón');
+      await elegir('vp');
+      comprobar(!(await boton()).bloqueado, 'vasopresina: un peso no válido no debe bloquear');
+      await elegir('na');
+      // 6h. «70kg» se lee como 70 y se quita la unidad repetida, sin avisos mientras se escribe
+      for (const texto of ['70kg', '70 kg', '70 KG', '70,5 kg', '1.070 kg', '210kg']) {
+        await p.fill('#weight', ''); await p.focus('#weight');
+        let marcado = false;
+        for (const t of texto) { await p.keyboard.type(t); if (t.toLowerCase() === 'k') marcado = (await casilla('weight')).texto === 'Escribe un número mayor que 0.'; }
+        const esperado = texto.replace(/\s*kg/i, '');
+        comprobar(!marcado && (await casilla('weight')).valor === esperado, `peso «${texto}»: debería quedar en «${esperado}» sin avisar mientras se escribe`);
+        comprobar((await boton()).bloqueado === ['1.070', '210'].includes(esperado), `peso «${texto}»: bloqueo incorrecto`);
+      }
+      await p.fill('#weight', '70kg'); await p.click('#go'); await p.fill('#value', '0,1');
+      comprobar(await cifra() === '4,2', 'peso «70kg» pegado: 0,1 de noradrenalina debería dar 4,2 ml/h');
+      await volver();
+      // 6f. Con la dilución modificada no se muestra la preparación, solo lo que sigue valiendo; al volver a la de defecto, reaparece
+      for (const id of FARMACOS) {
+        await elegir(id);
+        const prep = () => p.$eval('#prep', e => e.hidden ? '' : e.textContent);
+        const original = await prep();
+        comprobar(/^Preparación (del protocolo|por defecto): /.test(original), `${id}: falta la preparación con la dilución por defecto`);
+        await p.fill('#volume', '75');
+        const esperado = { na: 'Dosis expresada en noradrenalina base: 1 mg de base equivale a 2 mg de bitartrato.', am: 'Usa suero glucosado 5 % (el cloruro reduce su solubilidad).' }[id] || '';
+        const modificada = await prep();
+        comprobar(modificada === esperado, `${id}: con la dilución modificada muestra «${modificada}» y debería mostrar «${esperado}»`);
+        await p.click('#resetDil');
+        comprobar(await prep() === original, `${id}: la preparación no vuelve al recuperar la dilución por defecto`);
+      }
+      await elegir('na');
       // 7. «Cambiar» vuelve a la primera pantalla al primer toque aunque la dirección lleve #calculo
       const q = await ctx.newPage();
       await q.goto(URL_APP + '#calculo'); await q.fill('#weight', '70'); await q.click('#go'); await q.click('#back');
