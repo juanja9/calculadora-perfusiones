@@ -61,7 +61,7 @@ section{display:flex;flex-direction:column;gap:10px}
 .inp{display:flex;align-items:stretch;border:2px solid var(--rule);background:var(--surface)}
 .inp input{flex:1;min-width:0;border:0;background:transparent;color:var(--fg);font:inherit;font-size:20px;font-weight:600;padding:10px 10px;font-variant-numeric:tabular-nums}
 .inp span{display:flex;align-items:center;padding:0 10px;font-size:13px;color:var(--muted);font-weight:600;white-space:nowrap}
-.inp:focus-within{outline:3px solid var(--accent);outline-offset:1px}
+.inp:focus-within{outline:3px solid var(--accent);outline-offset:1px;position:relative;z-index:1}
 input:focus{outline:none}
 .conc{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:14px;padding:10px 12px;background:var(--surface);border-left:0}
 .conc.mod{background:var(--warn-bg);color:var(--warn)}
@@ -71,7 +71,8 @@ input:focus{outline:none}
 .tag.mod{background:var(--warn-bg);color:var(--warn)}
 .linkbtn{appearance:none;border:0;background:none;color:var(--accent);font:inherit;font-size:14px;font-weight:600;text-decoration:underline;padding:0;cursor:pointer}
 .prep{font-size:13px;color:var(--muted);margin:0}
-.werr{color:var(--bad)}
+.werr{color:var(--warn)}
+.werr.max{color:var(--bad)}
 .inp.bad{border-color:var(--bad)}
 .ferr{margin:4px 0 0;font-size:13px;font-weight:600;color:var(--bad)}
 .band .tag.ok{background:var(--accent);color:var(--accent-ink)}
@@ -95,7 +96,9 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px;position
 .status.warn{background:var(--warn-bg);color:var(--warn)}
 .status.bad{background:var(--bad-bg);color:var(--bad)}
 .status.info{background:var(--surface);color:var(--fg)}
-.status.ritmo{border-top:0;border-bottom:2px solid var(--rule)}
+/* Aviso pegado a la casilla que lo provoca */
+.pegado{margin-top:-4px}
+.pegado .status{border:2px solid var(--rule);border-top:0}
 .math{padding:10px 14px;font-size:13px;color:var(--muted);border-top:1px solid var(--hair);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .empty{padding:16px 14px;color:var(--muted);font-size:15px}
 
@@ -200,7 +203,8 @@ body.calc .wrap{padding-top:12px;gap:16px}
     </div>
     <div class="field">
       <label for="value" id="valueLabel">Dosis</label>
-      <div class="inp"><input id="value" inputmode="decimal" autocomplete="off" aria-describedby="valueUnit valueErr"><span id="valueUnit"></span></div>
+      <div class="inp"><input id="value" inputmode="decimal" autocomplete="off" aria-describedby="valueUnit valueMsg valueErr"><span id="valueUnit"></span></div>
+      <div class="pegado" id="valueMsg" aria-live="polite"></div>
       <p class="ferr" id="valueErr" role="alert" hidden></p>
     </div>
   </section>
@@ -394,6 +398,7 @@ function update(){
   const ready = isFinite(c) && wOk0;
   const heavy = needsWeight() && kg>WARN_KG;
   $('wErr').hidden = !heavy;
+  $('wErr').classList.toggle('max', kg>MAX_KG);
   $('wErr').textContent = kg>MAX_KG ? '· máximo 200 kg' : '· > 150 kg: confirma que es el peso real';
   $('go').disabled = !ready;
   $('go').textContent = ready ? 'Calcular' : (!isFinite(c) ? 'Completa la dilución' : kg>MAX_KG ? 'Peso máximo 200 kg' : 'Introduce el peso');
@@ -411,6 +416,7 @@ function update(){
   const res = $('result');
   if(!isFinite(c) || !wOk || !(v>0)){
     const miss = !isFinite(c) ? 'la dilución' : !wOk ? (kg>MAX_KG ? 'un peso válido (máximo 200 kg)' : 'el peso') : (mode==='dose'?'la dosis':'la velocidad');
+    $('valueMsg').innerHTML = '';
     res.innerHTML = `<div class="empty">Falta ${miss} para calcular.</div>`;
   } else {
     let rate, dose;
@@ -425,8 +431,14 @@ function update(){
     const head = mode==='dose'
       ? `<span class="k">Programar la bomba a</span><div class="big">${rateTxt}<small>ml/h</small></div>`
       : `<span class="k">El paciente recibe</span><div class="big">${fmt(dose,3)}<small>${drug.unit}</small></div>`;
-    res.innerHTML = `${rs ? `<div class="status ${rs[0]} ritmo">${rs[1]}</div>` : ''}<div class="main">${head}</div>
-      <div class="status ${st} dosis">${msg}</div>${heavy ? `<div class="status bad">Peso de ${fmt(kg,1)} kg: confirma que es el peso real del paciente.</div>` : ''}
+    // Cada aviso va junto al dato que lo provoca: el de lo que se escribe, pegado a su casilla; el resto, bajo el número.
+    // Los mensajes de dosis sin aviso (neutro o verde) se quedan bajo el número para no bajarlo en el uso normal.
+    const box = (sev, tipo, txt) => `<div class="status ${sev} ${tipo}">${txt}</div>`;
+    const mDosis = box(st, 'dosis', msg), mRitmo = rs ? box(rs[0], 'ritmo', rs[1]) : '';
+    const mPeso = heavy ? box('warn', 'peso', `Peso de ${fmt(kg,1)} kg: confirma que es el peso real del paciente.`) : '';
+    const dosisArriba = mode==='dose' && (st==='warn' || st==='bad');
+    $('valueMsg').innerHTML = mode==='dose' ? (dosisArriba ? mDosis : '') : mRitmo;
+    res.innerHTML = `<div class="main">${head}</div>${dosisArriba ? '' : mDosis}${mode==='dose' ? mRitmo : ''}${mPeso}
       <div class="math">${mathLine(dose, rate, kg, c)}</div>`;
     animateResult(res);
   }
@@ -436,18 +448,18 @@ function update(){
 
 // Microanimaciones: resalta el número cuando cambia y hace entrar el aviso cuando cambia de nivel.
 // Se recuerda el último valor aunque el campo quede vacío un momento al teclear.
-let lastNum = null, lastSev = [];
+let lastNum = null, lastSev = {};
 function animateResult(res){
   const num = res.querySelector('.big').textContent;
   if(lastNum!==null && num!==lastNum) res.querySelector('.main').classList.add('flash');
   lastNum = num;
-  const sts = res.querySelectorAll('.status');
-  sts.forEach((s,i)=>{
+  ['dosis','ritmo','peso'].forEach(tipo=>{
+    const s = document.querySelector('.status.'+tipo);
+    if(!s){ delete lastSev[tipo]; return; }
     const sev = s.classList[1];
-    if(sev!==lastSev[i] && (lastSev[i]!==undefined || sev!=='ok')) s.classList.add('enter');
-    lastSev[i] = sev;
+    if(sev!==lastSev[tipo] && (lastSev[tipo]!==undefined || sev!=='ok')) s.classList.add('enter');
+    lastSev[tipo] = sev;
   });
-  lastSev.length = sts.length;
 }
 
 function mathLine(dose, rate, kg, c){

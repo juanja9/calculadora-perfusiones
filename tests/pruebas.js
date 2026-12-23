@@ -22,7 +22,7 @@ const AVISOS_DOSIS = [
   ['dob', '10', 'ok'], ['dob', '10,1', 'warn'],
   ['vp', '0,04', 'warn'], ['vp', '0,041', 'bad'], ['am', '2', 'warn'], ['am', '2,1', 'bad'], ['dob', '15', 'warn'], ['dob', '15,1', 'bad'],
 ];
-// Tope general de ritmo (aviso ámbar encima del número si > 100 ml/h o < 0,1 ml/h):
+// Tope general de ritmo (aviso ámbar si > 100 ml/h o < 0,1 ml/h):
 // [fármaco, peso, cantidad, volumen, modo, valor, cifra mostrada, aviso de ritmo (null = sin aviso), aviso de dosis]
 const TOPE_RITMO = [
   ['na', '70', null, null, 'dose', '2,38', '99,96', null, 'bad'],
@@ -64,8 +64,8 @@ function comprobar(ok, texto) { comprobaciones++; if (!ok) fallos.push(texto); }
     const volver = async () => { await p.click('#back'); await p.waitForFunction(() => !document.getElementById('s1').hidden); };
     const boton = () => p.$eval('#go', e => ({ texto: e.textContent, bloqueado: e.disabled }));
     const desborde = () => p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    const aviso = () => p.$eval('#result .status.dosis', e => e.className.replace(/\b(status|enter|dosis)\b/g, '').trim());
-    const avisoRitmo = () => p.$eval('#result', e => { const r = e.querySelector('.status.ritmo'); return r ? r.className.replace(/\b(status|enter|ritmo)\b/g, '').trim() : null; });
+    const aviso = () => p.$eval('.status.dosis', e => e.className.replace(/\b(status|enter|dosis)\b/g, '').trim());
+    const avisoRitmo = () => p.$eval('#s2', e => { const r = e.querySelector('.status.ritmo'); return r ? r.className.replace(/\b(status|enter|ritmo)\b/g, '').trim() : null; });
     const cifra = () => p.$eval('#result .big', e => e.firstChild.textContent.trim());
 
     // 1. El peso empieza vacío y bloquea el cálculo, salvo en vasopresina
@@ -110,18 +110,30 @@ function comprobar(ok, texto) { comprobaciones++; if (!ok) fallos.push(texto); }
         comprobar(a === esperado, `${id} ${kg || '-'} kg ${ritmo} ml/h: aviso «${a}» y debería ser «${esperado}»`);
         await p.click('#m-dose'); await volver();
       }
-      // 4b. Tope general de ritmo, con el aviso encima del número
+      // 4b. Tope general de ritmo, con cada aviso junto al dato que lo provoca
       for (const [id, kg, cant, vol, modo, valor, muestra, esperadoR, esperadoD] of TOPE_RITMO) {
         await elegir(id); if (kg) await p.fill('#weight', kg);
         if (cant) { await p.fill('#amount', cant); await p.fill('#volume', vol); }
         await p.click('#go'); await p.click(modo === 'dose' ? '#m-dose' : '#m-rate'); await p.fill('#value', valor);
         const c = (await cifra()).replace(/\s/g, ' '), r = await avisoRitmo(), d = await aviso();
-        const encima = await p.$eval('#result', e => { const r = e.querySelector('.status.ritmo'); return !r || r.compareDocumentPosition(e.querySelector('.main')) & Node.DOCUMENT_POSITION_FOLLOWING; });
+        // Pegado a la casilla: el ritmo en «ml/h → dosis» y los avisos ámbar o rojos de dosis en «Dosis → ml/h». El resto, bajo el número
+        const sitio = tipo => p.$eval('#s2', (e, t) => {
+          const s = e.querySelector('.status.' + t);
+          if (!s) return null;
+          if (s.closest('#valueMsg')) return 'casilla';
+          return s.compareDocumentPosition(e.querySelector('#result .main')) & Node.DOCUMENT_POSITION_PRECEDING ? 'bajo el número' : 'encima del número';
+        }, tipo);
+        const sitioR = await sitio('ritmo'), sitioD = await sitio('dosis');
+        const debeR = esperadoR === null ? null : modo === 'rate' ? 'casilla' : 'bajo el número';
+        const debeD = modo === 'dose' && ['warn', 'bad'].includes(esperadoD) ? 'casilla' : 'bajo el número';
         const caso = `${id} ${kg || '-'} kg ${valor} (${modo})`;
         comprobar(c === muestra, `${caso}: muestra ${c} y debería mostrar ${muestra}`);
         comprobar(r === esperadoR, `${caso}: aviso de ritmo «${r}» y debería ser «${esperadoR}»`);
         comprobar(d === esperadoD, `${caso}: aviso de dosis «${d}» y debería ser «${esperadoD}»`);
-        comprobar(!!encima, `${caso}: el aviso de ritmo no está encima del número`);
+        comprobar(sitioR === debeR, `${caso}: el aviso de ritmo está en «${sitioR}» y debería estar en «${debeR}»`);
+        comprobar(sitioD === debeD, `${caso}: el aviso de dosis está en «${sitioD}» y debería estar en «${debeD}»`);
+        await p.fill('#value', '');
+        comprobar(await p.$('#s2 .status') === null, `${caso}: queda un aviso al borrar el valor`);
         await p.click('#m-dose'); await volver();
         if (cant) { await elegir('na'); await elegir(id); }
       }
@@ -132,10 +144,11 @@ function comprobar(ok, texto) { comprobaciones++; if (!ok) fallos.push(texto); }
         await p.fill('#weight', kg);
         comprobar((await boton()).bloqueado === !calcula, `peso «${kg}»: ${calcula ? 'debería dejar calcular' : 'debería bloquear'}`);
         comprobar(await p.$eval('#wErr', e => !e.hidden) === avisa, `peso «${kg}»: aviso de peso alto incorrecto`);
+        if (avisa) comprobar(await p.$eval('#wErr', e => e.classList.contains('max')) === (Number(kg) > 200), `peso «${kg}»: el aviso debe ser ámbar hasta 200 kg y rojo por encima`);
       }
-      // 6. Con más de 150 kg el resultado lleva un aviso rojo de peso
-      await p.fill('#weight', '160'); await p.click('#go');
-      comprobar(await p.$$eval('#result .status.bad', e => e.some(x => x.textContent.includes('Peso de 160 kg'))), 'peso 160 kg: falta el aviso rojo en el resultado');
+      // 6. Con más de 150 kg el resultado lleva un aviso ámbar de peso
+      await p.fill('#weight', '160'); await p.click('#go'); await p.fill('#value', '0,1');
+      comprobar(await p.$$eval('#result .status.warn', e => e.some(x => x.textContent.includes('Peso de 160 kg'))), 'peso 160 kg: falta el aviso ámbar en el resultado');
       await volver(); await p.fill('#weight', '70');
       // 6b. Al cambiar de fármaco se vuelve a «Dosis → ml/h»; si solo se cambia el peso, el modo se conserva
       await elegir('na'); await p.click('#go'); await p.click('#m-rate'); await volver();

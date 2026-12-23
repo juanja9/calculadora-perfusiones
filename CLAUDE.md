@@ -27,7 +27,7 @@ Calculadora web de perfusiones de vasoactivos (ml/h) que acompaña al protocolo 
 Ejecuta `node tests/pruebas.js` (necesita Playwright) y comprueba que el PR queda en verde. Si cambia un valor de referencia aprobado por el autor, actualiza también la prueba. La prueba cubre:
 
 1. El peso empieza vacío y «Calcular» queda bloqueado hasta escribirlo (salvo vasopresina, que no depende del peso). La dosis también empieza vacía y no se muestra ningún ritmo hasta escribirla o tocar una fila de la tabla. Tabla de 70 kg con las diluciones por defecto; debe dar: NA 0,1 µg/kg/min → 4,2 ml/h; VP 0,03 UI/min → 2,25 ml/h; ADR 0,1 µg/kg/min → 10,5 ml/h; AT-II 20 ng/kg/min → 8,4 ml/h; AM 1 mg/kg/h → 70 ml/h; DOB 5 µg/kg/min → 4,2 ml/h.
-2. Avisos: NA/ADR ámbar > 0,5 y rojo > 1 µg/kg/min; peso > 150 kg aviso rojo, > 200 kg bloquea.
+2. Avisos: NA/ADR ámbar > 0,5 y rojo > 1 µg/kg/min; peso > 150 kg aviso ámbar, > 200 kg aviso rojo y bloquea. Cada aviso va junto al dato que lo provoca: el de dosis (ámbar o rojo) pegado a la casilla de dosis; los de ritmo y peso, bajo el número. En «ml/h → dosis», el de ritmo va pegado a la casilla y el de dosis bajo el número.
 3. Punto de miles: en el volumen «1.000» se lee como 1000 ml; en cantidad, peso y dosis no se interpreta, la casilla avisa («Revisa … indicada») y no se calcula.
 4. Vista móvil a 390 px sin desplazamiento horizontal, en modo claro y oscuro.
 
