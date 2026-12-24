@@ -74,6 +74,10 @@ input:focus{outline:none}
 .linkbtn::after{content:"";position:absolute;left:-12px;right:-12px;top:50%;height:44px;transform:translateY(-50%)}
 .conc .tag.mod{padding-left:0}
 .prep{font-size:13px;color:var(--muted);margin:0}
+/* Con nota importante (noradrenalina base y bitartrato): texto normal y la nota en línea aparte y en negrita */
+.prep.connota{font-size:14px;color:var(--fg)}
+.prep b{display:block}
+.prep span+b{margin-top:4px}
 .werr{color:var(--warn)}
 .werr.max{color:var(--bad)}
 .inp.bad{border-color:var(--bad)}
@@ -161,9 +165,9 @@ body.calc .wrap{padding-top:12px;gap:16px}
 <body>
 <div class="wrap">
   <header>
-    <span class="eyebrow">Protocolo de shock distributivo · Anestesiología y Reanimación</span>
+    <span class="eyebrow">Protocolo de shock distributivo</span>
     <h1>Calculadora de perfusiones</h1>
-    <p class="sub">Diluciones y ritmo de infusión de los fármacos vasoactivos del protocolo de shock distributivo</p>
+    <p class="sub">Dilución y ritmo de los fármacos vasoactivos</p>
   </header>
 
   <div class="screen" id="s1">
@@ -245,8 +249,8 @@ body.calc .wrap{padding-top:12px;gap:16px}
 const DRUGS = [
   {id:'na', name:'Noradrenalina', short:'NA', unit:'µg/kg/min', per:'kgmin', amountUnit:'mg', factor:1000, concUnit:'µg/ml',
    amount:5, volume:50, pres:'Vial 5 mg (base) / 10 ml', diluent:'SSF',
-   prep:'5 mg (1 vial de 10 ml) + 40 ml de SSF. Dosis expresada en noradrenalina base: 1 mg de base equivale a 2 mg de bitartrato.',
-   prepMod:'Dosis expresada en noradrenalina base: 1 mg de base equivale a 2 mg de bitartrato.',
+   prep:'5 mg (1 vial de 10 ml) + 40 ml de SSF.',
+   nota:'Dosis expresada en noradrenalina base: 1 mg de base equivale a 2 mg de bitartrato.',
    start:0.05, errorAbove:2, rows:[0.05,0.1,0.2,0.3,0.5,0.75,1],
    rowNotes:{0.05:'inicio',0.3:'valorar vasopresina'},
    statusFn:d=> d>1 ? ['bad','Por encima de 1 µg/kg/min: dosis muy alta. Revisa unidades, dilución y estrategia multimodal.'] :
@@ -434,8 +438,9 @@ function update(){
   $('back').addEventListener('click', ()=>show(1));
   // Con la dilución modificada no se muestra la preparación: sus cantidades no corresponden a la concentración calculada
   const prep = isFinite(c) && !isDefault ? (drug.prepMod || '') : (drug.ownDilution ? 'Preparación por defecto: ' : 'Preparación del protocolo: ') + drug.prep;
-  $('prep').textContent = prep;
-  $('prep').hidden = !prep;
+  $('prep').innerHTML = (prep ? `<span>${prep}</span>` : '') + (drug.nota ? `<b>${drug.nota}</b>` : '');
+  $('prep').className = 'prep' + (drug.nota ? ' connota' : '');
+  $('prep').hidden = !prep && !drug.nota;
 
   // Resultado
   const v = parse($('value').value);

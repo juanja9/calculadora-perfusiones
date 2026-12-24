@@ -76,6 +76,9 @@ function comprobar(ok, texto) { comprobaciones++; if (!ok) fallos.push(texto); }
     comprobar(!(await boton()).bloqueado, `${tema}: la vasopresina pide peso`);
     await elegir('na');
 
+    // 1a. La línea verde y el subtítulo de la cabecera ocupan una línea cada uno
+    comprobar(await p.$$eval('.eyebrow, .sub', e => e.length === 2 && e.every(x => x.getBoundingClientRect().height < 25)), `${tema}: la cabecera ocupa más líneas de lo previsto`);
+
     // 1b. La dosis empieza vacía y no se muestra ningún ritmo hasta escribirla
     await p.fill('#weight', '70'); await p.click('#go');
     comprobar(await p.inputValue('#value') === '', `${tema}: la dosis no empieza vacía`);
@@ -235,6 +238,7 @@ function comprobar(ok, texto) { comprobaciones++; if (!ok) fallos.push(texto); }
         const prep = () => p.$eval('#prep', e => e.hidden ? '' : e.textContent);
         const original = await prep();
         comprobar(/^Preparación (del protocolo|por defecto): /.test(original), `${id}: falta la preparación con la dilución por defecto`);
+        if (id === 'na') comprobar(await p.$eval('#prep b', e => e.textContent === 'Dosis expresada en noradrenalina base: 1 mg de base equivale a 2 mg de bitartrato.' && e.getBoundingClientRect().top >= e.previousElementSibling.getBoundingClientRect().bottom), 'na: la equivalencia base-bitartrato no está en línea aparte');
         await p.fill('#volume', '75');
         const esperado = { na: 'Dosis expresada en noradrenalina base: 1 mg de base equivale a 2 mg de bitartrato.', am: 'Usa suero glucosado 5 % (el cloruro reduce su solubilidad).' }[id] || '';
         const modificada = await prep();
