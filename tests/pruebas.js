@@ -100,12 +100,15 @@ function comprobar(ok, texto) { comprobaciones++; if (!ok) fallos.push(texto); }
       await p.click('#go'); await p.click('#m-dose'); await p.fill('#value', dosis);
       comprobar(await p.$$eval('#table tbody tr', e => e.every(x => getComputedStyle(x.lastElementChild, '::after').width === '7px')), `${tema} ${id}: hay filas de la tabla sin flecha`);
       comprobar(await p.$eval('.tablewrap', e => e.scrollWidth <= e.clientWidth), `${tema} ${id}: la tabla se desplaza en horizontal`);
-      // Las comas de los ml/h (o el final del número, si no tiene) quedan en la misma vertical (margen de 3 px: la fila elegida va en negrita)
-      const comas = await p.$$eval('#table tbody td:last-child', e => e.map(td => {
-        const t = td.firstChild, k = t.data.indexOf(','), g = document.createRange();
-        g.setStart(t, 0); g.setEnd(t, k < 0 ? t.data.length : k); return Math.round(g.getBoundingClientRect().right);
-      }));
-      comprobar(Math.max(...comas) - Math.min(...comas) <= 3, `${tema} ${id}: las comas de la tabla no están alineadas (${comas})`);
+      // Cada número lleva su unidad, y «Ritmo» y todos sus números empiezan en la misma vertical
+      const tabla = await p.$eval('#table', e => {
+        const izq = n => { const g = document.createRange(); g.selectNodeContents(n); return g.getBoundingClientRect().left; };
+        const filas = [...e.querySelectorAll('tbody tr')], x = [e.querySelector('th:last-child'), ...filas.map(f => f.cells[1])].map(izq);
+        return { titulos: [...e.querySelectorAll('th')].map(h => h.textContent).join(' '), unidades: filas.map(f => [...f.querySelectorAll('.ud')].map(u => u.textContent).join(' ')), desvio: Math.max(...x) - Math.min(...x) };
+      });
+      const unidad = await p.$eval('#valueUnit', e => e.textContent);
+      comprobar(tabla.titulos === 'Dosis Ritmo' && tabla.unidades.every(u => u === `${unidad} ml/h`), `${tema} ${id}: a la tabla le falta alguna unidad (${tabla.unidades})`);
+      comprobar(tabla.desvio < 1, `${tema} ${id}: los números de ritmo no empiezan en la misma vertical que «Ritmo» (${tabla.desvio} px)`);
       const r = await cifra();
       comprobar(r === esperado, `${tema} ${id}: ${dosis} a 70 kg da ${r} ml/h y debería dar ${esperado}`);
       comprobar(await desborde() <= 0, `${tema} ${id}: desplazamiento horizontal en la pantalla de resultado`);

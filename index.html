@@ -120,8 +120,10 @@ thead th{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:
 tbody tr:last-child td{border-bottom:0}
 thead th .u{text-transform:none;letter-spacing:0}
 .junto{white-space:nowrap}
-.hueco::before{content:attr(data-h);visibility:hidden;font-style:normal}
-td .note{font-size:13px;color:var(--muted);font-weight:500;margin-left:6px}
+/* «Ritmo» y sus números empiezan en la misma vertical, igual que «Dosis» y los suyos */
+table.pulsable :is(th,td):last-child{text-align:left;width:1%}
+td .ud{font-size:13px;color:var(--muted);font-weight:500}
+td .note{display:inline-block;font-size:13px;color:var(--fg);font-weight:600;margin-left:8px}
 tbody tr[data-d]{cursor:pointer}
 /* Flecha al final de cada fila: indica que al tocarla se usa esa dosis */
 table.pulsable :is(th,td):last-child{padding-right:30px;position:relative}
@@ -518,15 +520,12 @@ function renderTable(c, kg, wOk){
   if(!isFinite(c) || !wOk){ t.innerHTML = '<tbody><tr><td>Completa la dilución y el peso (máximo 200 kg).</td></tr></tbody>'; return; }
   const cur = parse($('value').value);
   const curDose = mode==='dose' ? cur : rateToDose(cur,kg,c);
-  // Hueco invisible para que las comas de los ml/h queden en la misma vertical, sin añadir ceros
-  const dec = n => (fmt(n,2).split(',')[1]||'').length, maxDec = Math.max(...drug.rows.map(d=>dec(doseToRate(d,kg,c))));
-  const hueco = n => { const k=dec(n); return maxDec===k ? '' : `<i class="hueco" data-h="${(k ? '' : ',')+'0'.repeat(maxDec-k)}"></i>`; };
-  t.innerHTML = `<thead><tr><th>Dosis <span class="u">(${drug.unit})</span></th><th><span class="u">ml/h</span></th></tr></thead><tbody>` +
+  t.innerHTML = `<thead><tr><th>Dosis</th><th>Ritmo</th></tr></thead><tbody>` +
     drug.rows.map(d=>{
       const r = doseToRate(d,kg,c);
       const isCur = isFinite(curDose) && Math.abs(curDose-d) < 1e-9;
       const note = drug.rowNotes[d] ? `<span class="note">${drug.rowNotes[d]}</span>` : '';
-      return `<tr class="${isCur?'cur':''}" data-d="${fmtIn(d)}" tabindex="0" aria-label="Usar ${fmt(d,3)} ${drug.unit}: ${fmt(r,2)} ml/h"><td>${fmt(d,3)}${note}</td><td>${fmt(r,2)}${hueco(r)}</td></tr>`;
+      return `<tr class="${isCur?'cur':''}" data-d="${fmtIn(d)}" tabindex="0" aria-label="Usar ${fmt(d,3)} ${drug.unit}: ${fmt(r,2)} ml/h"><td>${fmt(d,3)} <span class="ud">${drug.unit}</span>${note}</td><td>${fmt(r,2)} <span class="ud">ml/h</span></td></tr>`;
     }).join('') + '</tbody>';
   t.querySelectorAll('tbody tr[data-d]').forEach(tr=>{
     const usar = ()=>{
