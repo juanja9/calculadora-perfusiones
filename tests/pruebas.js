@@ -239,6 +239,15 @@ function comprobar(ok, texto) { comprobaciones++; if (!ok) fallos.push(texto); }
         const esperado = { na: 'Dosis expresada en noradrenalina base: 1 mg de base equivale a 2 mg de bitartrato.', am: 'Usa suero glucosado 5 % (el cloruro reduce su solubilidad).' }[id] || '';
         const modificada = await prep();
         comprobar(modificada === esperado, `${id}: con la dilución modificada muestra «${modificada}» y debería mostrar «${esperado}»`);
+        // El enlace responde en 44 px de alto y todo el recuadro queda alineado a la izquierda
+        const enlace = await p.$eval('#resetDil', e => {
+          e.scrollIntoView({ block: 'center' });
+          const r = e.getBoundingClientRect(), y = (r.top + r.bottom) / 2, toca = d => document.elementFromPoint(r.left + 5, y + d) === e;
+          const t = document.querySelector('#conc .tag.mod');
+          return { alto: toca(-21) && toca(21), alineado: t.getBoundingClientRect().left + parseFloat(getComputedStyle(t).paddingLeft) === r.left };
+        });
+        comprobar(enlace.alto, `${id}: el enlace para volver a la dilución tiene menos de 44 px de zona de toque`);
+        comprobar(enlace.alineado, `${id}: «Dilución modificada» no está alineada con el enlace`);
         await p.click('#resetDil');
         comprobar(await prep() === original, `${id}: la preparación no vuelve al recuperar la dilución por defecto`);
       }

@@ -69,7 +69,10 @@ input:focus{outline:none}
 .tag{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:3px 7px}
 .tag.ok{background:var(--accent-soft);color:var(--ok)}
 .tag.mod{background:var(--warn-bg);color:var(--warn)}
-.linkbtn{appearance:none;border:0;background:none;color:var(--accent);font:inherit;font-size:14px;font-weight:600;text-decoration:underline;padding:0;cursor:pointer}
+.linkbtn{appearance:none;border:0;background:none;color:var(--accent);font:inherit;font-size:14px;font-weight:600;text-decoration:underline;padding:0;cursor:pointer;position:relative}
+/* Zona de toque de 44 px de alto para el dedo, sin agrandar el recuadro */
+.linkbtn::after{content:"";position:absolute;left:-12px;right:-12px;top:50%;height:44px;transform:translateY(-50%)}
+.conc .tag.mod{padding-left:0}
 .prep{font-size:13px;color:var(--muted);margin:0}
 .werr{color:var(--warn)}
 .werr.max{color:var(--bad)}
