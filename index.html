@@ -73,9 +73,8 @@ input:focus{outline:none}
 /* Zona de toque de 44 px de alto para el dedo, sin agrandar el recuadro */
 .linkbtn::after{content:"";position:absolute;left:-12px;right:-12px;top:50%;height:44px;transform:translateY(-50%)}
 .conc .tag.mod{padding-left:0}
-.prep{font-size:13px;color:var(--muted);margin:0}
-/* Con nota importante (noradrenalina base y bitartrato): texto normal y la nota en línea aparte y en negrita */
-.prep.connota{font-size:14px;color:var(--fg)}
+.prep{font-size:14px;color:var(--fg);margin:0}
+/* Nota importante (noradrenalina base y bitartrato): en línea aparte y en negrita */
 .prep b{display:block}
 .prep span+b{margin-top:4px}
 .werr{color:var(--warn)}
@@ -245,7 +244,7 @@ body.calc .wrap{padding-top:12px;gap:16px}
 // unit: dosis; per: 'kgmin' (·kg·min⁻¹), 'min' (sin peso), 'kgh'
 // factor: unidades de dosis por unidad de "amount" (µg por mg = 1000, ng por mg = 1e6, mg por mg = 1, UI por UI = 1)
 // ownDilution: la dilución por defecto no figura en el protocolo
-// prepMod: lo que sigue valiendo si se cambia la dilución (sin él, la preparación se oculta)
+// prepMod: lo que sigue valiendo si se cambia la dilución (sin él, la preparación se oculta). nota: siempre visible, en línea aparte y en negrita
 const DRUGS = [
   {id:'na', name:'Noradrenalina', short:'NA', unit:'µg/kg/min', per:'kgmin', amountUnit:'mg', factor:1000, concUnit:'µg/ml',
    amount:5, volume:50, pres:'Vial 5 mg (base) / 10 ml', diluent:'SSF',
@@ -439,7 +438,6 @@ function update(){
   // Con la dilución modificada no se muestra la preparación: sus cantidades no corresponden a la concentración calculada
   const prep = isFinite(c) && !isDefault ? (drug.prepMod || '') : (drug.ownDilution ? 'Preparación por defecto: ' : 'Preparación del protocolo: ') + drug.prep;
   $('prep').innerHTML = (prep ? `<span>${prep}</span>` : '') + (drug.nota ? `<b>${drug.nota}</b>` : '');
-  $('prep').className = 'prep' + (drug.nota ? ' connota' : '');
   $('prep').hidden = !prep && !drug.nota;
 
   // Resultado
