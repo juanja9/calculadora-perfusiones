@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#00863e">
+<meta name="theme-color" content="#00863e" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151413" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="apple-touch-icon.png">
@@ -21,17 +22,18 @@
   --bg:#f3f2f2; --surface:#eae9e9; --fg:#201e1d; --muted:#5f5a57; --rule:#201e1d; --hair:#cfcccb;
   --accent:#00863e; --accent-ink:#ffffff; --accent-soft:#d8efdc; --accent-2:#66ad4d;
   --ok:#00612b; --ok-bg:#d8efdc; --warn:#8a4b00; --warn-bg:#fbe7c6; --bad:#a3201a; --bad-bg:#f8d7d4;
+  --band:#201e1d; --band-ink:#f3f2f2; --band-line:#f3f2f2;
   --font:"Archivo", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#151413; --surface:#211f1e; --fg:#f3f2f2; --muted:#aaa4a0; --rule:#f3f2f2; --hair:#3a3735;
   --accent:#4fc177; --accent-ink:#0d1a12; --accent-soft:#12351f; --accent-2:#66ad4d;
-  --ok:#75cf8c; --ok-bg:#12351f; --warn:#f2b552; --warn-bg:#3b2a0d; --bad:#ff8f86; --bad-bg:#3d1714;
+  --ok:#75cf8c; --ok-bg:#12351f; --warn:#f2b552; --warn-bg:#3b2a0d; --bad:#ff8f86; --bad-bg:#3d1714; --band:#48423f; --band-ink:#f3f2f2; --band-line:#aaa4a0;
   color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#151413; --surface:#211f1e; --fg:#f3f2f2; --muted:#aaa4a0; --rule:#f3f2f2; --hair:#3a3735;
   --accent:#4fc177; --accent-ink:#0d1a12; --accent-soft:#12351f; --accent-2:#66ad4d;
-  --ok:#75cf8c; --ok-bg:#12351f; --warn:#f2b552; --warn-bg:#3b2a0d; --bad:#ff8f86; --bad-bg:#3d1714;
+  --ok:#75cf8c; --ok-bg:#12351f; --warn:#f2b552; --warn-bg:#3b2a0d; --bad:#ff8f86; --bad-bg:#3d1714; --band:#48423f; --band-ink:#f3f2f2; --band-line:#aaa4a0;
   color-scheme:dark}
 
 *{box-sizing:border-box}
@@ -69,8 +71,14 @@ input:focus{outline:none}
 .tag{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:3px 7px}
 .tag.ok{background:var(--accent-soft);color:var(--ok)}
 .tag.mod{background:var(--warn-bg);color:var(--warn)}
-.linkbtn{appearance:none;border:0;background:none;color:var(--accent);font:inherit;font-size:14px;font-weight:600;text-decoration:underline;padding:0;cursor:pointer}
-.prep{font-size:13px;color:var(--muted);margin:0}
+.linkbtn{appearance:none;border:0;background:none;color:var(--accent);font:inherit;font-size:14px;font-weight:600;text-decoration:underline;padding:0;cursor:pointer;position:relative}
+/* Zona de toque de 44 px de alto para el dedo, sin agrandar el recuadro */
+.linkbtn::after{content:"";position:absolute;left:-12px;right:-12px;top:50%;height:44px;transform:translateY(-50%)}
+.conc .tag.mod{padding-left:0}
+.prep{font-size:14px;color:var(--fg);margin:0}
+/* Nota importante (noradrenalina base y bitartrato): en línea aparte y en negrita */
+.prep b{display:block}
+.prep span+b{margin-top:4px}
 .werr{color:var(--warn)}
 .werr.max{color:var(--bad)}
 .inp.bad{border-color:var(--bad)}
@@ -82,7 +90,7 @@ input:focus{outline:none}
 .tabs{display:grid;grid-template-columns:1fr 1fr;border:2px solid var(--rule)}
 .tabs button{appearance:none;border:0;background:var(--bg);color:var(--fg);font:inherit;font-size:15px;font-weight:600;padding:11px 6px;min-height:44px;cursor:pointer}
 .tabs button+button{border-left:2px solid var(--rule)}
-.tabs button[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
+.tabs button[aria-pressed="true"]{background:var(--band);color:var(--band-ink)}
 button:focus-visible{outline:3px solid var(--accent);outline-offset:2px;position:relative;z-index:1}
 
 /* Resultado */
@@ -111,8 +119,15 @@ th:first-child,td:first-child{text-align:left}
 thead th{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);border-bottom:2px solid var(--rule)}
 tbody tr:last-child td{border-bottom:0}
 thead th .u{text-transform:none;letter-spacing:0}
-td .note{font-size:13px;color:var(--muted);font-weight:500;margin-left:6px}
+.junto{white-space:nowrap}
+/* «Ritmo» y sus números empiezan en la misma vertical, igual que «Dosis» y los suyos */
+table.pulsable :is(th,td):last-child{text-align:left;width:1%}
+td .ud{font-size:13px;color:var(--muted);font-weight:500}
+td .note{display:inline-block;font-size:13px;color:var(--fg);font-weight:600;margin-left:8px}
 tbody tr[data-d]{cursor:pointer}
+/* Flecha al final de cada fila: indica que al tocarla se usa esa dosis */
+table.pulsable :is(th,td):last-child{padding-right:30px;position:relative}
+tbody tr[data-d] td:last-child::after{content:"";position:absolute;right:12px;top:50%;width:7px;height:7px;border:solid var(--accent);border-width:2px 2px 0 0;transform:translateY(-50%) rotate(45deg)}
 tbody tr[data-d]:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
 tbody tr[data-d]:active td{background:var(--surface)}
 @media (hover:hover){tbody tr[data-d]:not(.cur):hover td{background:var(--surface)}}
@@ -126,12 +141,12 @@ footer b{color:var(--fg);font-weight:600}
 /* Verificación y navegación */
 .primary{appearance:none;border:2px solid var(--accent);background:var(--accent);color:var(--accent-ink);font:inherit;font-size:18px;font-weight:700;padding:15px 12px;cursor:pointer;width:100%}
 .primary:disabled{background:var(--surface);border-color:var(--hair);color:var(--muted);cursor:not-allowed}
-.band{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--fg);color:var(--bg);display:flex;align-items:center;gap:10px;padding:10px 12px}
+.band{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--band);color:var(--band-ink);display:flex;align-items:center;gap:10px;padding:10px 12px}
 .band .info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .band .info b{font-size:16px}
 .band .info span{font-size:13px;font-variant-numeric:tabular-nums;opacity:.85}
 .band .tag{align-self:flex-start}
-.band button{appearance:none;border:2px solid var(--bg);background:transparent;color:var(--bg);font:inherit;font-size:14px;font-weight:700;padding:8px 12px;min-height:44px;cursor:pointer;white-space:nowrap}
+.band button{appearance:none;border:2px solid var(--band-line);background:transparent;color:var(--band-ink);font:inherit;font-size:14px;font-weight:700;padding:8px 12px;min-height:44px;cursor:pointer;white-space:nowrap}
 .band.mod{box-shadow:inset 0 -4px 0 var(--warn)}
 .screen{display:flex;flex-direction:column;gap:22px}
 /* En la pantalla de resultado la cabecera se reduce al título para dejar sitio al cálculo */
@@ -155,9 +170,9 @@ body.calc .wrap{padding-top:12px;gap:16px}
 <body>
 <div class="wrap">
   <header>
-    <span class="eyebrow">Protocolo de shock distributivo · Anestesiología y Reanimación</span>
+    <span class="eyebrow">Protocolo de shock distributivo</span>
     <h1>Calculadora de perfusiones</h1>
-    <p class="sub">Diluciones y ritmo de infusión de los fármacos vasoactivos del protocolo de shock distributivo</p>
+    <p class="sub">Dilución y ritmo de los fármacos vasoactivos</p>
   </header>
 
   <div class="screen" id="s1">
@@ -197,9 +212,8 @@ body.calc .wrap{padding-top:12px;gap:16px}
 
   <div class="screen" id="s2" hidden>
   <div class="band" id="band"></div>
-  <section aria-labelledby="l-mode">
-    <div class="label" id="l-mode">Cálculo</div>
-    <div class="tabs" role="group" aria-labelledby="l-mode">
+  <section aria-label="Cálculo">
+    <div class="tabs" role="group" aria-label="Tipo de cálculo">
       <button id="m-dose" aria-pressed="true">Dosis → ml/h</button>
       <button id="m-rate" aria-pressed="false">ml/h → dosis</button>
     </div>
@@ -236,12 +250,12 @@ body.calc .wrap{padding-top:12px;gap:16px}
 // unit: dosis; per: 'kgmin' (·kg·min⁻¹), 'min' (sin peso), 'kgh'
 // factor: unidades de dosis por unidad de "amount" (µg por mg = 1000, ng por mg = 1e6, mg por mg = 1, UI por UI = 1)
 // ownDilution: la dilución por defecto no figura en el protocolo
-// prepMod: lo que sigue valiendo si se cambia la dilución (sin él, la preparación se oculta)
+// prepMod: lo que sigue valiendo si se cambia la dilución (sin él, la preparación se oculta). nota: siempre visible, en línea aparte y en negrita
 const DRUGS = [
   {id:'na', name:'Noradrenalina', short:'NA', unit:'µg/kg/min', per:'kgmin', amountUnit:'mg', factor:1000, concUnit:'µg/ml',
    amount:5, volume:50, pres:'Vial 5 mg (base) / 10 ml', diluent:'SSF',
-   prep:'5 mg (1 vial de 10 ml) + 40 ml de SSF. Dosis expresada en noradrenalina base: 1 mg de base equivale a 2 mg de bitartrato.',
-   prepMod:'Dosis expresada en noradrenalina base: 1 mg de base equivale a 2 mg de bitartrato.',
+   prep:'5 mg (1 vial de 10 ml) + 40 ml de SSF.',
+   nota:'Dosis expresada en noradrenalina base: 1 mg de base equivale a 2 mg de bitartrato.',
    start:0.05, errorAbove:2, rows:[0.05,0.1,0.2,0.3,0.5,0.75,1],
    rowNotes:{0.05:'inicio',0.3:'valorar vasopresina'},
    statusFn:d=> d>1 ? ['bad','Por encima de 1 µg/kg/min: dosis muy alta. Revisa unidades, dilución y estrategia multimodal.'] :
@@ -288,12 +302,12 @@ const DRUGS = [
   {id:'dob', name:'Dobutamina', short:'DOB', unit:'µg/kg/min', per:'kgmin', amountUnit:'mg', factor:1000, concUnit:'µg/ml',
    amount:250, volume:50, ownDilution:true, pres:'Vial 250 mg / 20 ml', diluent:'SSF o SG 5 %',
    prep:'250 mg (1 vial) + 30 ml de SSF o SG 5 %. La dobutamina no figura en el protocolo; dilución estándar de jeringa.',
-   rows:[2.5,5,7.5,10,15], rowNotes:{2.5:'inicio'},
-   statusFn:d=> d>15 ? ['bad','Por encima de 15 µg/kg/min: dosis muy alta. Revisa unidades y dilución.'] :
+   rows:[2.5,5,7.5,10,15,20], rowNotes:{2.5:'inicio'},
+   statusFn:d=> d>=20 ? ['bad','A partir de 20 µg/kg/min: dosis muy alta. Revisa unidades y dilución.'] :
                d>10 ? ['warn','Por encima de 10 µg/kg/min: dosis alta.'] :
                d<2 ? ['warn','Por debajo de 2 µg/kg/min.'] :
                ['ok','Dentro del rango habitual (2–10 µg/kg/min).'],
-   notes:['Inotrópico. No figura en el protocolo de shock distributivo; se incluye para la disfunción cardiaca asociada.','Rango habitual 2,5–10 µg/kg/min; dosis alta por encima de 10 y muy alta por encima de 15.']}
+   notes:['Inotrópico. No figura en el protocolo de shock distributivo; se incluye para la disfunción cardiaca asociada.','Rango habitual 2,5–10 µg/kg/min; dosis alta por encima de 10 y muy alta a partir de 20.']}
 ];
 
 const $ = id => document.getElementById(id);
@@ -429,17 +443,18 @@ function update(){
   $('back').addEventListener('click', ()=>show(1));
   // Con la dilución modificada no se muestra la preparación: sus cantidades no corresponden a la concentración calculada
   const prep = isFinite(c) && !isDefault ? (drug.prepMod || '') : (drug.ownDilution ? 'Preparación por defecto: ' : 'Preparación del protocolo: ') + drug.prep;
-  $('prep').textContent = prep;
-  $('prep').hidden = !prep;
+  $('prep').innerHTML = (prep ? `<span>${prep}</span>` : '') + (drug.nota ? `<b>${drug.nota}</b>` : '');
+  $('prep').hidden = !prep && !drug.nota;
 
   // Resultado
   const v = parse($('value').value);
   const wOk = weightOk(kg);
   const res = $('result');
   if(!isFinite(c) || !wOk || !(v>0)){
-    const miss = !isFinite(c) ? 'la dilución' : !wOk ? (kg>MAX_KG ? 'un peso válido (máximo 200 kg)' : 'el peso') : (mode==='dose'?'la dosis':'la velocidad');
+    const falta = !isFinite(c) ? 'Falta la dilución para calcular.' : !wOk ? `Falta ${kg>MAX_KG ? 'un peso válido (máximo 200 kg)' : 'el peso'} para calcular.`
+      : mode==='dose' ? 'Escribe la dosis o elige una de la tabla.' : 'Escribe la velocidad de la bomba.';
     $('valueMsg').innerHTML = '';
-    res.innerHTML = `<div class="empty">Falta ${miss} para calcular.</div>`;
+    res.innerHTML = `<div class="empty">${falta}</div>`;
   } else {
     let rate, dose;
     if(mode==='dose'){ dose=v; rate=doseToRate(v,kg,c); } else { rate=v; dose=rateToDose(v,kg,c); }
@@ -455,7 +470,8 @@ function update(){
       : `<span class="k">El paciente recibe</span><div class="big">${fmt(dose,3)}<small>${drug.unit}</small></div>`;
     // Cada aviso va junto al dato que lo provoca: el de lo que se escribe, pegado a su casilla; el resto, bajo el número.
     // Los mensajes de dosis sin aviso (neutro o verde) se quedan bajo el número para no bajarlo en el uso normal.
-    const box = (sev, tipo, txt) => `<div class="status ${sev} ${tipo}">${txt}</div>`;
+    // Un número y su unidad no se parten en dos líneas
+    const box = (sev, tipo, txt) => `<div class="status ${sev} ${tipo}"><span>${txt.replace(/\d[\d,.–-]* (?:µg|ng|mg|UI|ml|kg)(?:\/[a-z]+)*/g,'<span class="junto">$&</span>')}</span></div>`;
     const mDosis = box(st, 'dosis', msg), mRitmo = rs ? box(rs[0], 'ritmo', rs[1]) : '';
     const mPeso = heavy ? box('warn', 'peso', `Peso de ${fmt(kg,1)} kg: confirma que es el peso real del paciente.`) : '';
     const dosisArriba = mode==='dose' && (st==='warn' || st==='bad');
@@ -500,15 +516,16 @@ function mathLine(dose, rate, kg, c){
 function renderTable(c, kg, wOk){
   const t = $('table');
   $('tabHint').textContent = needsWeight() ? (wOk ? fmt(kg,1)+' kg · '+(isFinite(c)?fmt(c,3)+' '+drug.concUnit:'') : '') : (isFinite(c)?fmt(c,3)+' '+drug.concUnit:'');
+  t.classList.toggle('pulsable', isFinite(c) && wOk);
   if(!isFinite(c) || !wOk){ t.innerHTML = '<tbody><tr><td>Completa la dilución y el peso (máximo 200 kg).</td></tr></tbody>'; return; }
   const cur = parse($('value').value);
   const curDose = mode==='dose' ? cur : rateToDose(cur,kg,c);
-  t.innerHTML = `<thead><tr><th>Dosis <span class="u">(${drug.unit})</span></th><th>ml/h</th></tr></thead><tbody>` +
+  t.innerHTML = `<thead><tr><th>Dosis</th><th>Ritmo</th></tr></thead><tbody>` +
     drug.rows.map(d=>{
       const r = doseToRate(d,kg,c);
       const isCur = isFinite(curDose) && Math.abs(curDose-d) < 1e-9;
       const note = drug.rowNotes[d] ? `<span class="note">${drug.rowNotes[d]}</span>` : '';
-      return `<tr class="${isCur?'cur':''}" data-d="${fmtIn(d)}" tabindex="0" aria-label="Usar ${fmt(d,3)} ${drug.unit}: ${fmt(r,2)} ml/h"><td>${fmt(d,3)}${note}</td><td>${fmt(r,2)}</td></tr>`;
+      return `<tr class="${isCur?'cur':''}" data-d="${fmtIn(d)}" tabindex="0" aria-label="Usar ${fmt(d,3)} ${drug.unit}: ${fmt(r,2)} ml/h"><td>${fmt(d,3)} <span class="ud">${drug.unit}</span>${note}</td><td>${fmt(r,2)} <span class="ud">ml/h</span></td></tr>`;
     }).join('') + '</tbody>';
   t.querySelectorAll('tbody tr[data-d]').forEach(tr=>{
     const usar = ()=>{

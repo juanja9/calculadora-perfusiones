@@ -20,7 +20,7 @@ const AVISOS_DOSIS = [
   ['at2', '40', 'ok'], ['at2', '41', 'warn'], ['at2', '80', 'warn'], ['at2', '81', 'bad'],
   ['am', '1', 'ok'], ['am', '1,1', 'warn'],
   ['dob', '10', 'ok'], ['dob', '10,1', 'warn'],
-  ['vp', '0,04', 'warn'], ['vp', '0,041', 'bad'], ['am', '2', 'warn'], ['am', '2,1', 'bad'], ['dob', '15', 'warn'], ['dob', '15,1', 'bad'],
+  ['vp', '0,04', 'warn'], ['vp', '0,041', 'bad'], ['am', '2', 'warn'], ['am', '2,1', 'bad'], ['dob', '15,1', 'warn'], ['dob', '19,9', 'warn'], ['dob', '20', 'bad'], ['dob', '20,1', 'bad'],
 ];
 // Tope general de ritmo (aviso ámbar si > 100 ml/h o < 0,1 ml/h):
 // [fármaco, peso, cantidad, volumen, modo, valor, cifra mostrada, aviso de ritmo (null = sin aviso), aviso de dosis]
@@ -40,6 +40,7 @@ const AVISOS_RITMO = [
   ['na', '57', '34,2', '1', 'warn'], ['na', '57', '34,3', '1,003', 'bad'],
   ['na', '70', '21', '0,5', 'info'], ['na', '70', '42', '1', 'warn'],
   ['adr', '70', '52,5', '0,5', 'info'], ['at2', '70', '33,6', '80', 'warn'], ['at2', '70', '33,7', '80,238', 'bad'],
+  ['dob', '70', '16,7', '19,881', 'warn'], ['dob', '70', '16,8', '20', 'bad'],
 ];
 // Peso: [valor, ¿se puede calcular?, ¿aparece aviso de peso alto?]
 const PESOS = [['', false, false], ['0', false, false], ['70', true, false], ['150', true, false],
@@ -75,10 +76,20 @@ function comprobar(ok, texto) { comprobaciones++; if (!ok) fallos.push(texto); }
     comprobar(!(await boton()).bloqueado, `${tema}: la vasopresina pide peso`);
     await elegir('na');
 
+    // 1a. La línea verde y el subtítulo de la cabecera ocupan una línea cada uno
+    comprobar(await p.$$eval('.eyebrow, .sub', e => e.length === 2 && e.every(x => x.getBoundingClientRect().height < 25)), `${tema}: la cabecera ocupa más líneas de lo previsto`);
+
+    // 1a2. En modo oscuro no hay bloques claros: la pestaña activa va en gris
+    comprobar(await p.$eval('#m-dose', e => getComputedStyle(e).backgroundColor) === (tema === 'dark' ? 'rgb(72, 66, 63)' : 'rgb(32, 30, 29)'), `${tema}: color de la pestaña activa incorrecto`);
+
     // 1b. La dosis empieza vacía y no se muestra ningún ritmo hasta escribirla
     await p.fill('#weight', '70'); await p.click('#go');
     comprobar(await p.inputValue('#value') === '', `${tema}: la dosis no empieza vacía`);
     comprobar(await p.$('#result .big') === null, `${tema}: se muestra un resultado sin haber escrito la dosis`);
+    comprobar(await p.$eval('#result', e => e.textContent) === 'Escribe la dosis o elige una de la tabla.', `${tema}: el hueco vacío no dice que falta la dosis`);
+    await p.click('#m-rate');
+    comprobar(await p.$eval('#result', e => e.textContent) === 'Escribe la velocidad de la bomba.', `${tema}: el hueco vacío no dice que falta la velocidad`);
+    await p.click('#m-dose');
     await volver();
 
     // 2. Valores de referencia a 70 kg, sin desplazamiento horizontal
@@ -87,6 +98,17 @@ function comprobar(ok, texto) { comprobaciones++; if (!ok) fallos.push(texto); }
       await elegir(id);
       comprobar(await desborde() <= 0, `${tema} ${id}: desplazamiento horizontal en la primera pantalla`);
       await p.click('#go'); await p.click('#m-dose'); await p.fill('#value', dosis);
+      comprobar(await p.$$eval('#table tbody tr', e => e.every(x => getComputedStyle(x.lastElementChild, '::after').width === '7px')), `${tema} ${id}: hay filas de la tabla sin flecha`);
+      comprobar(await p.$eval('.tablewrap', e => e.scrollWidth <= e.clientWidth), `${tema} ${id}: la tabla se desplaza en horizontal`);
+      // Cada número lleva su unidad, y «Ritmo» y todos sus números empiezan en la misma vertical
+      const tabla = await p.$eval('#table', e => {
+        const izq = n => { const g = document.createRange(); g.selectNodeContents(n); return g.getBoundingClientRect().left; };
+        const filas = [...e.querySelectorAll('tbody tr')], x = [e.querySelector('th:last-child'), ...filas.map(f => f.cells[1])].map(izq);
+        return { titulos: [...e.querySelectorAll('th')].map(h => h.textContent).join(' '), unidades: filas.map(f => [...f.querySelectorAll('.ud')].map(u => u.textContent).join(' ')), desvio: Math.max(...x) - Math.min(...x) };
+      });
+      const unidad = await p.$eval('#valueUnit', e => e.textContent);
+      comprobar(tabla.titulos === 'Dosis Ritmo' && tabla.unidades.every(u => u === `${unidad} ml/h`), `${tema} ${id}: a la tabla le falta alguna unidad (${tabla.unidades})`);
+      comprobar(tabla.desvio < 1, `${tema} ${id}: los números de ritmo no empiezan en la misma vertical que «Ritmo» (${tabla.desvio} px)`);
       const r = await cifra();
       comprobar(r === esperado, `${tema} ${id}: ${dosis} a 70 kg da ${r} ml/h y debería dar ${esperado}`);
       comprobar(await desborde() <= 0, `${tema} ${id}: desplazamiento horizontal en la pantalla de resultado`);
@@ -161,6 +183,10 @@ function comprobar(ok, texto) { comprobaciones++; if (!ok) fallos.push(texto); }
       await p.focus('#table tbody tr:nth-child(4)'); await p.keyboard.press('Enter');
       comprobar(await p.inputValue('#value') === '0,1' && await cifra() === '12', 'la fila de la tabla no responde al teclado');
       await volver(); await p.fill('#weight', '70'); await elegir('na');
+      // 6c2. La tabla de dobutamina llega a 20 µg/kg/min y esa fila da 16,8 ml/h a 70 kg, en rojo
+      await elegir('dob'); await p.click('#go'); await p.click('#table tbody tr:last-child');
+      comprobar(await p.inputValue('#value') === '20' && await cifra() === '16,8' && await aviso() === 'bad', 'dobutamina: la última fila debería ser 20 µg/kg/min, 16,8 ml/h a 70 kg y en rojo');
+      await volver(); await elegir('na');
       // 6d. Botones y filas con al menos 44 px de alto para el dedo
       await p.click('#go');
       comprobar(await p.$$eval('#back, #table tbody tr, .tabs button', e => e.every(x => x.getBoundingClientRect().height >= 44)), 'hay botones o filas de menos de 44 px de alto');
@@ -224,10 +250,20 @@ function comprobar(ok, texto) { comprobaciones++; if (!ok) fallos.push(texto); }
         const prep = () => p.$eval('#prep', e => e.hidden ? '' : e.textContent);
         const original = await prep();
         comprobar(/^Preparación (del protocolo|por defecto): /.test(original), `${id}: falta la preparación con la dilución por defecto`);
+        if (id === 'na') comprobar(await p.$eval('#prep b', e => e.textContent === 'Dosis expresada en noradrenalina base: 1 mg de base equivale a 2 mg de bitartrato.' && e.getBoundingClientRect().top >= e.previousElementSibling.getBoundingClientRect().bottom), 'na: la equivalencia base-bitartrato no está en línea aparte');
         await p.fill('#volume', '75');
         const esperado = { na: 'Dosis expresada en noradrenalina base: 1 mg de base equivale a 2 mg de bitartrato.', am: 'Usa suero glucosado 5 % (el cloruro reduce su solubilidad).' }[id] || '';
         const modificada = await prep();
         comprobar(modificada === esperado, `${id}: con la dilución modificada muestra «${modificada}» y debería mostrar «${esperado}»`);
+        // El enlace responde en 44 px de alto y todo el recuadro queda alineado a la izquierda
+        const enlace = await p.$eval('#resetDil', e => {
+          e.scrollIntoView({ block: 'center' });
+          const r = e.getBoundingClientRect(), y = (r.top + r.bottom) / 2, toca = d => document.elementFromPoint(r.left + 5, y + d) === e;
+          const t = document.querySelector('#conc .tag.mod');
+          return { alto: toca(-21) && toca(21), alineado: t.getBoundingClientRect().left + parseFloat(getComputedStyle(t).paddingLeft) === r.left };
+        });
+        comprobar(enlace.alto, `${id}: el enlace para volver a la dilución tiene menos de 44 px de zona de toque`);
+        comprobar(enlace.alineado, `${id}: «Dilución modificada» no está alineada con el enlace`);
         await p.click('#resetDil');
         comprobar(await prep() === original, `${id}: la preparación no vuelve al recuperar la dilución por defecto`);
       }
