@@ -79,6 +79,9 @@ function comprobar(ok, texto) { comprobaciones++; if (!ok) fallos.push(texto); }
     // 1a. La línea verde y el subtítulo de la cabecera ocupan una línea cada uno
     comprobar(await p.$$eval('.eyebrow, .sub', e => e.length === 2 && e.every(x => x.getBoundingClientRect().height < 25)), `${tema}: la cabecera ocupa más líneas de lo previsto`);
 
+    // 1a2. En modo oscuro no hay bloques claros: la pestaña activa va en gris
+    comprobar(await p.$eval('#m-dose', e => getComputedStyle(e).backgroundColor) === (tema === 'dark' ? 'rgb(72, 66, 63)' : 'rgb(32, 30, 29)'), `${tema}: color de la pestaña activa incorrecto`);
+
     // 1b. La dosis empieza vacía y no se muestra ningún ritmo hasta escribirla
     await p.fill('#weight', '70'); await p.click('#go');
     comprobar(await p.inputValue('#value') === '', `${tema}: la dosis no empieza vacía`);
@@ -97,6 +100,12 @@ function comprobar(ok, texto) { comprobaciones++; if (!ok) fallos.push(texto); }
       await p.click('#go'); await p.click('#m-dose'); await p.fill('#value', dosis);
       comprobar(await p.$$eval('#table tbody tr', e => e.every(x => getComputedStyle(x.lastElementChild, '::after').width === '7px')), `${tema} ${id}: hay filas de la tabla sin flecha`);
       comprobar(await p.$eval('.tablewrap', e => e.scrollWidth <= e.clientWidth), `${tema} ${id}: la tabla se desplaza en horizontal`);
+      // Las comas de los ml/h (o el final del número, si no tiene) quedan en la misma vertical (margen de 3 px: la fila elegida va en negrita)
+      const comas = await p.$$eval('#table tbody td:last-child', e => e.map(td => {
+        const t = td.firstChild, k = t.data.indexOf(','), g = document.createRange();
+        g.setStart(t, 0); g.setEnd(t, k < 0 ? t.data.length : k); return Math.round(g.getBoundingClientRect().right);
+      }));
+      comprobar(Math.max(...comas) - Math.min(...comas) <= 3, `${tema} ${id}: las comas de la tabla no están alineadas (${comas})`);
       const r = await cifra();
       comprobar(r === esperado, `${tema} ${id}: ${dosis} a 70 kg da ${r} ml/h y debería dar ${esperado}`);
       comprobar(await desborde() <= 0, `${tema} ${id}: desplazamiento horizontal en la pantalla de resultado`);
